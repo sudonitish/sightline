@@ -329,7 +329,7 @@ export function Bars({
           <span style={{ color: "var(--ink-2)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: 500 }}>{d.label}</span>
           <div style={{ height: 10, background: "var(--bg-2)", borderRadius: 99, overflow: "hidden" }}>
             <motion.div
-              initial={{ width: 0 }}
+              initial={{ width: "0%" }}
               whileInView={{ width: `${(d.value / max) * 100}%` }}
               viewport={{ once: true, margin: "-6% 0px" }}
               transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1], delay: i * 0.04 }}

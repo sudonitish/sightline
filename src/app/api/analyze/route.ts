@@ -1,10 +1,24 @@
-import { NextResponse } from 'next/server';
 import * as cheerio from 'cheerio';
 import puppeteer from 'puppeteer';
+import type { ScanEvent, StageId } from '@/types/report';
+import { assertPublicUrl, safeFetch, BlockedUrlError } from '@/lib/ssrf';
+import {
+  analyzeAiPage,
+  assessLlms,
+  buildAiReadiness,
+  judgeProbe,
+  parseRobotsTxt,
+  robotsDecision,
+  BASELINE_UA,
+  PROBE_AGENTS,
+  type LlmsResult,
+  type ProbeSummary,
+} from '@/lib/aiReadiness';
+
 
 // Puppeteer needs the Node runtime (matches serverExternalPackages in next.config.ts).
 export const runtime = 'nodejs';
-// Must exceed page nav (≤45s) + 2× PageSpeed + robots.txt + W3C.
+// Lighthouse runs in parallel with the browser, so the slowest leg bounds the scan.
 export const maxDuration = 120;
 
 /* ------------------------------------------------------------------ */
@@ -145,38 +159,50 @@ const HEADER_SPEC: { key: string; label: string; risk: string; info?: boolean }[
   { key: 'x-powered-by', label: 'X-Powered-By', risk: 'Framework/version disclosure — should be removed.', info: true },
 ];
 
+
 /* ================================================================== */
-/*  Handler                                                            */
+/*  Stage 1 — acquire HTML (headless Chromium, or pasted source)       */
 /* ================================================================== */
 
-export async function POST(req: Request) {
-  try {
-    const { type, url, htmlContent } = await req.json();
+interface Acquired {
+  type: 'url' | 'html';
+  targetUrl: string;
+  finalUrl: string | null;
+  html: string;
+  rawSource: string;
+  responseHeaders: Record<string, string>;
+  cookies: { name: string; secure: boolean; httpOnly: boolean; sameSite: string | null }[];
+  statusCode: number;
+  httpVersion: string | null;
+  responseTimeMs: number | null;
+  ttfbMs: number | null;
+  redirectChain: { url: string; status: number | null }[];
+  preview: string | null;
+}
 
-    let targetUrl = 'Pasted HTML';
-    let finalUrl: string | null = null;
-    let html = '';
-    let rawSource = '';
-    let responseHeaders: Record<string, string> = {};
-    let cookies: { name: string; secure: boolean; httpOnly: boolean; sameSite: string | null }[] = [];
-    let statusCode = 0;
-    let httpVersion: string | null = null;
-    let responseTimeMs: number | null = null;
-    let ttfbMs: number | null = null;
-    let redirectChain: { url: string; status: number | null }[] = [];
+function normalizeUrl(url: string) {
+  const t = url.trim();
+  if (/^https?:\/\//i.test(t)) return t;
+  return (t.startsWith('localhost') || t.startsWith('127.0.0.1') ? 'http://' : 'https://') + t;
+}
 
-    /* ---------- Acquire HTML ---------- */
-    if (type === 'html') {
-      if (!htmlContent) return NextResponse.json({ error: 'HTML content is required' }, { status: 400 });
-      html = htmlContent;
-      rawSource = htmlContent;
-    } else {
-      if (!url) return NextResponse.json({ error: 'URL is required' }, { status: 400 });
-      targetUrl = url.trim();
-      if (!/^https?:\/\//i.test(targetUrl)) {
-        targetUrl = (targetUrl.startsWith('localhost') || targetUrl.startsWith('127.0.0.1') ? 'http://' : 'https://') + targetUrl;
-      }
+async function acquire(type: 'url' | 'html', targetUrl: string, htmlContent: string): Promise<Acquired> {
+  let finalUrl: string | null = null;
+  let html = '';
+  let rawSource = '';
+  let responseHeaders: Record<string, string> = {};
+  let cookies: Acquired['cookies'] = [];
+  let statusCode = 0;
+  let httpVersion: string | null = null;
+  let responseTimeMs: number | null = null;
+  let ttfbMs: number | null = null;
+  let redirectChain: Acquired['redirectChain'] = [];
+  let preview: string | null = null;
 
+  if (type === 'html') {
+    html = htmlContent;
+    rawSource = htmlContent;
+  } else {
       let browser: any;
       try {
         browser = await puppeteer.launch({
@@ -184,6 +210,20 @@ export async function POST(req: Request) {
           args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-blink-features=AutomationControlled'],
         });
         const page = await browser.newPage();
+        // SSRF guard: every request the page makes (navigation, redirect hops, fetch/XHR,
+        // images, scripts) must target the public internet.
+        let blockedNavigation: string | null = null;
+        await page.setRequestInterception(true);
+        page.on('request', (req: any) => {
+          assertPublicUrl(req.url(), { inline: true }).then(
+            () => req.continue(),
+            (err: Error) => {
+              if (req.isNavigationRequest() && req.frame() === page.mainFrame()) blockedNavigation = err.message;
+              req.abort('blockedbyclient');
+            }
+          );
+        });
+        await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
         await page.setUserAgent(
           'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
         );
@@ -198,6 +238,7 @@ export async function POST(req: Request) {
           // Slow/never-idle page — proceed with whatever loaded rather than hard-failing.
           console.warn('Navigation slow, continuing best-effort:', navErr?.message);
         }
+        if (blockedNavigation) throw new BlockedUrlError(`Blocked: ${blockedNavigation}`);
         // Best-effort settle for JS-rendered content — never fatal.
         await page.waitForNetworkIdle({ idleTime: 600, timeout: 7000 }).catch(() => {});
         responseTimeMs = Date.now() - t0;
@@ -243,14 +284,30 @@ export async function POST(req: Request) {
 
         // Rendered previews come from Lighthouse (accurate per-device), so we skip
         // capturing our own screenshots here and only read the DOM for analysis.
+        // Early viewport capture so the live scan has a page to show within seconds;
+        // Lighthouse's per-device screenshots replace it when they arrive.
+        try {
+          const shot = await page.screenshot({ type: 'jpeg', quality: 62, encoding: 'base64' });
+          preview = `data:image/jpeg;base64,${shot}`;
+        } catch {}
         html = await page.content();
       } catch (e: any) {
+        if (e instanceof BlockedUrlError) throw e;
         console.error('Puppeteer Error:', e);
-        return NextResponse.json({ error: `Headless browser failed: ${e.message}` }, { status: 500 });
+        throw new Error(`Headless browser failed: ${e.message}`);
       } finally {
         if (browser) await browser.close();
       }
-    }
+  }
+  return { type, targetUrl, finalUrl, html, rawSource, responseHeaders, cookies, statusCode, httpVersion, responseTimeMs, ttfbMs, redirectChain, preview };
+}
+
+/* ================================================================== */
+/*  Stage 2 — on-page analysis (cheerio, synchronous, fast)            */
+/* ================================================================== */
+
+function analyzeHtml(acq: Acquired) {
+  const { type, targetUrl, finalUrl, html, rawSource, responseHeaders, cookies, statusCode, httpVersion, responseTimeMs, ttfbMs, redirectChain, preview } = acq;
 
     const $ = cheerio.load(html);
     const baseUrl = finalUrl || (type === 'url' ? targetUrl : null);
@@ -509,46 +566,208 @@ export async function POST(req: Request) {
     }
     const indexability = { indexable, reason: indexReason };
 
-    /* ---------- robots.txt ---------- */
-    let robotsTxt: any = { fetched: false, allowed: null, sitemaps: [] };
-    if (type === 'url' && baseHost && !/localhost|127\.0\.0\.1/.test(baseHost)) {
-      try {
-        const origin = new URL(baseUrl as string).origin;
-        const rRes = await fetch(`${origin}/robots.txt`, { signal: AbortSignal.timeout(5000) }).catch(() => null);
-        if (rRes && rRes.ok) {
-          const txt = await rRes.text();
-          const sitemaps = [...txt.matchAll(/sitemap:\s*(\S+)/gi)].map((m) => m[1]);
-          const path = new URL(baseUrl as string).pathname;
-          const disallows = [...txt.matchAll(/disallow:\s*(\S+)/gi)].map((m) => m[1]);
-          const blocked = disallows.some((d) => d !== '/' ? path.startsWith(d) : path === '/');
-          robotsTxt = { fetched: true, allowed: !blocked, sitemaps };
-        }
-      } catch {}
-    }
-
-    /* ---------- Google PageSpeed (mobile + desktop) ---------- */
-    let psiResults: any = {
-      failed: true,
-      errorMsg: type === 'html' ? 'Lighthouse and Core Web Vitals require a live URL.' : 'No PageSpeed data available.',
-      mobile: null,
-      desktop: null,
+    const payload = {
+      meta: {
+        type,
+        targetUrl,
+        finalUrl: finalUrl || targetUrl,
+        statusCode,
+        httpVersion,
+        responseTimeMs,
+        ttfbMs,
+        pageWeightBytes: rawSource ? Buffer.byteLength(rawSource) : html.length,
+        host: baseHost,
+        preview,
+      },
+      redirectChain,
+      indexability,
+      seo: {
+        title,
+        description,
+        canonical,
+        robots,
+        lang: $('html').attr('lang') || null,
+        charset: $('meta[charset]').attr('charset') || (fullMeta['content-type'] || '').match(/charset=([\w-]+)/)?.[1] || null,
+        viewport: $('meta[name="viewport"]').attr('content') || null,
+        doctype,
+        favicon: resolveUrl(faviconHref || '', baseUrl) || faviconHref,
+        themeColor: $('meta[name="theme-color"]').attr('content') || null,
+        manifest: $('link[rel="manifest"]').attr('href') || null,
+        headings,
+        content,
+        hreflang,
+      },
+      links,
+      images,
+      fullMeta,
+      social,
+      schema,
+      landmarks,
+      security,
+      rendered,
+      title: titleText,
+      description: descText,
     };
+    return { payload, baseUrl, baseHost };
+}
 
-    if (type === 'url') {
+/* ================================================================== */
+/*  Stage 3 — network checks, run in parallel                          */
+/* ================================================================== */
+
+interface RobotsLoad {
+  payload: { fetched: boolean; allowed: boolean | null; sitemaps: string[]; sitemapCheck: any };
+  /** raw robots.txt: '' when the site has none (everything allowed), null when it could not be read */
+  text: string | null;
+}
+
+async function loadRobots(type: 'url' | 'html', baseUrl: string | null, baseHost: string | null): Promise<RobotsLoad> {
+  const out: RobotsLoad = { payload: { fetched: false, allowed: null, sitemaps: [], sitemapCheck: null }, text: null };
+  if (type !== 'url' || !baseUrl || !baseHost) return out;
+  let origin: string;
+  let path = '/';
+  try {
+    const u = new URL(baseUrl);
+    origin = u.origin;
+    path = u.pathname + u.search;
+  } catch {
+    return out;
+  }
+  const headers = { 'User-Agent': BASELINE_UA, Accept: 'text/plain,*/*;q=0.5' };
+  try {
+    const r = await safeFetch(`${origin}/robots.txt`, { headers, maxBytes: 512 * 1024, timeoutMs: 6000 });
+    const looksHtml = /^\s*<(!doctype|html)/i.test(r.text);
+    if (r.status >= 200 && r.status < 300 && !looksHtml) {
+      const parsed = parseRobotsTxt(r.text);
+      out.text = r.text;
+      out.payload = { ...out.payload, fetched: true, allowed: robotsDecision(parsed.groups, 'googlebot', path).allowed, sitemaps: parsed.sitemaps };
+    } else if (r.status >= 400 && r.status < 500) {
+      // RFC 9309: a missing robots.txt means no restrictions.
+      out.text = '';
+      out.payload.allowed = true;
+    }
+  } catch {
+    /* unreadable: leave as unknown */
+  }
+
+  // Sitemap: the first one robots.txt lists, else the conventional location.
+  const listed = out.payload.sitemaps[0] || null;
+  let smUrl = `${origin}/sitemap.xml`;
+  if (listed) {
+    try {
+      smUrl = new URL(listed, origin).href;
+    } catch {}
+  }
+  try {
+    const sm = await safeFetch(smUrl, { headers, maxBytes: 400 * 1024, timeoutMs: 6000 });
+    const ok2xx = sm.status >= 200 && sm.status < 300;
+    const isGz = /\.gz(\?|$)/i.test(smUrl);
+    out.payload.sitemapCheck = {
+      url: smUrl,
+      status: sm.status,
+      ok: ok2xx && (isGz || /<urlset|<sitemapindex/i.test(sm.text)),
+      isIndex: /<sitemapindex/i.test(sm.text),
+      urlCount: (sm.text.match(/<loc>/gi) || []).length,
+      listedInRobots: !!listed,
+    };
+  } catch {
+    out.payload.sitemapCheck = { url: smUrl, status: null, ok: false, isIndex: false, urlCount: 0, listedInRobots: !!listed };
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------ */
+/*  AI readiness: llms.txt, bot probe, page signals                    */
+/* ------------------------------------------------------------------ */
+
+async function fetchLlms(origin: string): Promise<LlmsResult> {
+  const url = `${origin}/llms.txt`;
+  try {
+    const r = await safeFetch(url, { headers: { 'User-Agent': BASELINE_UA }, maxBytes: 200 * 1024, timeoutMs: 6000 });
+    return assessLlms(url, r.status, r.text, r.headers.get('content-type'));
+  } catch {
+    return assessLlms(url, null, null, null);
+  }
+}
+
+/** Request the page as GPTBot, ClaudeBot and PerplexityBot and compare with a normal browser request. */
+async function probeBots(pageUrl: string): Promise<ProbeSummary> {
+  const statusFor = async (ua: string) => {
+    try {
+      const r = await safeFetch(pageUrl, { headers: { 'User-Agent': ua, Accept: 'text/html,*/*;q=0.5' }, maxBytes: 0, timeoutMs: 8000 });
+      return { status: r.status as number | null };
+    } catch (e: any) {
+      return { status: null as number | null, note: e?.message as string | undefined };
+    }
+  };
+  const [base, ...bots] = await Promise.all([statusFor(BASELINE_UA), ...PROBE_AGENTS.map((a) => statusFor(a.ua))]);
+  return {
+    checked: true,
+    baseline: base.status,
+    results: PROBE_AGENTS.map((a, i) => judgeProbe(a.bot, bots[i].status, base.status, bots[i].note)),
+  };
+}
+
+async function buildAi(acq: Acquired, type: 'url' | 'html', baseUrl: string | null, rendered: any, robots: RobotsLoad) {
+  const page = analyzeAiPage(acq.html, {
+    rendered,
+    xRobotsTag: acq.responseHeaders['x-robots-tag'] || null,
+    lastModified: acq.responseHeaders['last-modified'] || null,
+  });
+  let llms = assessLlms(null, null, null, null);
+  let probe: ProbeSummary = { checked: false, baseline: null, results: [] };
+  let path = '/';
+  if (type === 'url' && baseUrl) {
+    try {
+      const u = new URL(baseUrl);
+      path = u.pathname + u.search;
+      [llms, probe] = await Promise.all([fetchLlms(u.origin), probeBots(baseUrl)]);
+    } catch {}
+  }
+  return buildAiReadiness({ page, robotsText: robots.text, path, llms, probe });
+}
+
+async function validateW3C(type: 'url' | 'html', rawSource: string, html: string) {
+  let w3cData: any = null;
+    const w3cSource = rawSource || html;
+    if (w3cSource) {
       try {
-        const apiKey = process.env.GOOGLE_PAGESPEED_API_KEY;
-        if (!apiKey) throw new Error('Missing GOOGLE_PAGESPEED_API_KEY in backend.');
-        const encodedUrl = encodeURIComponent(targetUrl);
-        const urlBase = `https://pagespeedonline.googleapis.com/pagespeedonline/v5/runPagespeed?url=${encodedUrl}&category=performance&category=accessibility&category=best-practices&category=seo&key=${apiKey}`;
+        const postRes = await fetch('https://validator.w3.org/nu/?out=json', {
+          method: 'POST',
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+            'Content-Type': 'text/html; charset=utf-8',
+            Accept: 'application/json',
+          },
+          body: w3cSource,
+          signal: AbortSignal.timeout(12000),
+        }).catch(() => null);
+        if (postRes && postRes.ok) {
+          w3cData = await postRes.json().catch(() => null);
+          if (w3cData) w3cData.validatedAgainst = type === 'url' ? 'rendered-source' : 'pasted-html';
+        } else if (postRes) {
+          w3cData = { unavailable: true, status: postRes.status };
+        }
+      } catch (e) {
+        console.error('W3C validation failed:', e);
+      }
+    }
+  return w3cData;
+}
 
-        const [mobileRes, desktopRes] = await Promise.all([
-          fetch(`${urlBase}&strategy=mobile`),
-          fetch(`${urlBase}&strategy=desktop`),
-        ]);
-        const mobileData = await mobileRes.json();
-        const desktopData = await desktopRes.json();
-        // PSI fails strategies independently; only bail if BOTH failed.
-        if (mobileData.error && desktopData.error) throw new Error(mobileData.error.message);
+type Send = (e: ScanEvent) => void;
+
+/** Lighthouse via PageSpeed Insights: one request per strategy, streamed as each lands. */
+async function runPsi(targetUrl: string, send: Send) {
+  const state: any = { failed: false, pending: true, mobile: null, desktop: null };
+  const ids: Record<'mobile' | 'desktop', StageId> = { mobile: 'lighthouse:mobile', desktop: 'lighthouse:desktop' };
+  const apiKey = process.env.GOOGLE_PAGESPEED_API_KEY;
+  if (!apiKey) {
+    for (const s of ['mobile', 'desktop'] as const) send({ t: 'stage', id: ids[s], status: 'error', note: 'No PageSpeed API key' });
+    send({ t: 'patch', data: { psiResults: { failed: true, errorMsg: 'Lighthouse failed: missing GOOGLE_PAGESPEED_API_KEY in backend.', mobile: null, desktop: null } } });
+    return;
+  }
+  const urlBase = `https://pagespeedonline.googleapis.com/pagespeedonline/v5/runPagespeed?url=${encodeURIComponent(targetUrl)}&category=performance&category=accessibility&category=best-practices&category=seo&key=${apiKey}`;
 
         const getAudits = (data: any, catName: string) => {
           const refs = data.lighthouseResult?.categories?.[catName]?.auditRefs || [];
@@ -644,91 +863,146 @@ export async function POST(req: Request) {
           };
         };
 
-        const mobileParsed = parseMetrics(mobileData);
-        const desktopParsed = parseMetrics(desktopData);
-        if (!mobileParsed && !desktopParsed) throw new Error('PageSpeed returned no usable Lighthouse result.');
-        psiResults = { failed: false, mobile: mobileParsed, desktop: desktopParsed };
-      } catch (err: any) {
-        psiResults.errorMsg = `Lighthouse failed: ${err.message}`;
-      }
-    }
-
-    /* ---------- W3C HTML validation ----------
-       POST the source directly. A browser-like-but-incomplete UA trips Cloudflare's
-       challenge (403 "Just a moment…") on the GET ?doc= path, so we send a complete
-       UA and validate the bytes we already have. */
-    let w3cData: any = null;
-    const w3cSource = rawSource || html;
-    if (w3cSource) {
+  const errors: string[] = [];
+  let remaining = 2;
+  await Promise.all(
+    (['mobile', 'desktop'] as const).map(async (strategy) => {
+      const t0 = Date.now();
+      send({ t: 'stage', id: ids[strategy], status: 'running' });
       try {
-        const postRes = await fetch('https://validator.w3.org/nu/?out=json', {
-          method: 'POST',
-          headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-            'Content-Type': 'text/html; charset=utf-8',
-            Accept: 'application/json',
-          },
-          body: w3cSource,
-          signal: AbortSignal.timeout(12000),
-        }).catch(() => null);
-        if (postRes && postRes.ok) {
-          w3cData = await postRes.json().catch(() => null);
-          if (w3cData) w3cData.validatedAgainst = type === 'url' ? 'rendered-source' : 'pasted-html';
-        } else if (postRes) {
-          w3cData = { unavailable: true, status: postRes.status };
-        }
-      } catch (e) {
-        console.error('W3C validation failed:', e);
+        const res = await fetch(`${urlBase}&strategy=${strategy}`, { signal: AbortSignal.timeout(100000) });
+        const json = await res.json();
+        if (json.error) throw new Error(json.error.message);
+        const parsed = parseMetrics(json);
+        if (!parsed) throw new Error('No usable Lighthouse result.');
+        state[strategy] = parsed;
+        send({ t: 'stage', id: ids[strategy], status: 'done', ms: Date.now() - t0 });
+      } catch (err: any) {
+        errors.push(err?.message || String(err));
+        send({ t: 'stage', id: ids[strategy], status: 'error', ms: Date.now() - t0, note: err?.message });
       }
-    }
+      remaining--;
+      state.pending = remaining > 0;
+      if (!remaining && !state.mobile && !state.desktop) {
+        state.failed = true;
+        state.errorMsg = `Lighthouse failed: ${errors[0] || 'no result'}`;
+      }
+      send({ t: 'patch', data: { psiResults: { ...state } } });
+    })
+  );
+}
 
-    /* ---------- Response ---------- */
-    return NextResponse.json({
-      meta: {
-        type,
-        targetUrl,
-        finalUrl: finalUrl || targetUrl,
-        statusCode,
-        httpVersion,
-        responseTimeMs,
-        ttfbMs,
-        pageWeightBytes: rawSource ? Buffer.byteLength(rawSource) : html.length,
-        host: baseHost,
-      },
-      redirectChain,
-      indexability,
-      robotsTxt,
-      seo: {
-        title,
-        description,
-        canonical,
-        robots,
-        lang: $('html').attr('lang') || null,
-        charset: $('meta[charset]').attr('charset') || (fullMeta['content-type'] || '').match(/charset=([\w-]+)/)?.[1] || null,
-        viewport: $('meta[name="viewport"]').attr('content') || null,
-        doctype,
-        favicon: resolveUrl(faviconHref || '', baseUrl) || faviconHref,
-        themeColor: $('meta[name="theme-color"]').attr('content') || null,
-        manifest: $('link[rel="manifest"]').attr('href') || null,
-        headings,
-        content,
-        hreflang,
-      },
-      links,
-      images,
-      fullMeta,
-      social,
-      schema,
-      landmarks,
-      security,
-      rendered,
-      psiResults,
-      w3cData,
-      // legacy aliases kept so nothing breaks mid-migration
-      title: titleText,
-      description: descText,
-    });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message || 'Failed to analyze data.' }, { status: 500 });
+/* ================================================================== */
+/*  Handler — NDJSON stream of stage + patch events                    */
+/* ================================================================== */
+
+const MAX_HTML_CHARS = 2_000_000;
+// Each scan launches headless Chrome, so cap how many run at once.
+const MAX_CONCURRENT_SCANS = Number(process.env.SCAN_MAX_CONCURRENT) || 3;
+let activeScans = 0;
+
+export async function POST(req: Request) {
+  let body: any;
+  try {
+    body = await req.json();
+  } catch {
+    return Response.json({ error: 'Invalid request body.' }, { status: 400 });
   }
+  const type: 'url' | 'html' = body?.type === 'html' ? 'html' : 'url';
+  if (type === 'html' && !body.htmlContent) return Response.json({ error: 'HTML content is required' }, { status: 400 });
+  if (type === 'url' && !body.url) return Response.json({ error: 'URL is required' }, { status: 400 });
+  if (type === 'html' && (typeof body.htmlContent !== 'string' || body.htmlContent.length > MAX_HTML_CHARS)) {
+    return Response.json({ error: 'Pasted HTML must be text under 2 MB.' }, { status: 413 });
+  }
+  const targetUrl = type === 'url' ? normalizeUrl(String(body.url).slice(0, 2048)) : 'Pasted HTML';
+  if (type === 'url') {
+    try {
+      await assertPublicUrl(targetUrl);
+    } catch (e) {
+      const message = e instanceof BlockedUrlError ? e.message : 'That URL cannot be scanned.';
+      return Response.json({ error: message }, { status: 400 });
+    }
+  }
+  if (activeScans >= MAX_CONCURRENT_SCANS) {
+    return Response.json({ error: 'Sightline is busy with other scans. Try again in a minute.' }, { status: 429, headers: { 'Retry-After': '30' } });
+  }
+  activeScans++;
+
+  const enc = new TextEncoder();
+  const stream = new ReadableStream({
+    async start(controller) {
+      let closed = false;
+      const send: Send = (e) => {
+        if (closed) return;
+        try {
+          controller.enqueue(enc.encode(JSON.stringify(e) + '\n'));
+        } catch {
+          closed = true;
+        }
+      };
+      async function timed<T>(id: StageId, fn: () => Promise<T>, note?: (r: T) => string | undefined): Promise<T> {
+        const t0 = Date.now();
+        send({ t: 'stage', id, status: 'running' });
+        try {
+          const r = await fn();
+          send({ t: 'stage', id, status: 'done', ms: Date.now() - t0, note: note?.(r) });
+          return r;
+        } catch (e: any) {
+          send({ t: 'stage', id, status: 'error', ms: Date.now() - t0, note: e?.message });
+          throw e;
+        }
+      }
+
+      try {
+        // Lighthouse only needs the URL, so it starts now, in parallel with the browser.
+        const psiTask =
+          type === 'url'
+            ? runPsi(targetUrl, send)
+            : (async () => {
+                for (const id of ['lighthouse:mobile', 'lighthouse:desktop'] as const) send({ t: 'stage', id, status: 'skipped', note: 'Needs a live URL' });
+                send({ t: 'patch', data: { psiResults: { failed: true, errorMsg: 'Lighthouse and Core Web Vitals require a live URL.', mobile: null, desktop: null } } });
+              })();
+
+        const acq = await timed('browser', () => acquire(type, targetUrl, String(body.htmlContent || '')), (a) => (a.statusCode ? `HTTP ${a.statusCode}` : undefined));
+        const { payload, baseUrl, baseHost } = await timed('onpage', async () => analyzeHtml(acq));
+        send({ t: 'patch', data: payload as any });
+
+        const robotsLoad = loadRobots(type, baseUrl, baseHost);
+        let robotsTask: Promise<unknown>;
+        if (type === 'url') {
+          robotsTask = timed('robots', () => robotsLoad).then((r) => send({ t: 'patch', data: { robotsTxt: r.payload } }));
+        } else {
+          send({ t: 'stage', id: 'robots', status: 'skipped' });
+          send({ t: 'patch', data: { robotsTxt: { fetched: false, allowed: null, sitemaps: [] } } });
+          robotsTask = Promise.resolve();
+        }
+        const aiTask = timed(
+          'ai',
+          async () => buildAi(acq, type, baseUrl, (payload as any).rendered, await robotsLoad),
+          (ai) => (ai.llms.found ? 'llms.txt found' : undefined)
+        ).then((aiReadiness) => send({ t: 'patch', data: { aiReadiness } as any }))
+          .catch(() => send({ t: 'patch', data: { aiReadiness: null } as any }));
+        const w3cTask = timed('w3c', () => validateW3C(type, acq.rawSource, acq.html)).then((w3cData) => send({ t: 'patch', data: { w3cData } }));
+
+        await Promise.allSettled([robotsTask, aiTask, w3cTask, psiTask]);
+        send({ t: 'done' });
+      } catch (e: any) {
+        send({ t: 'error', message: e?.message || 'Failed to analyze page.' });
+      } finally {
+        closed = true;
+        activeScans = Math.max(0, activeScans - 1);
+        try {
+          controller.close();
+        } catch {}
+      }
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      'Content-Type': 'application/x-ndjson; charset=utf-8',
+      'Cache-Control': 'no-store, no-transform',
+      'X-Accel-Buffering': 'no',
+    },
+  });
 }

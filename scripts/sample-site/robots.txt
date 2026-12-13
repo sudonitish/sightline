@@ -1,0 +1,15 @@
+User-agent: *
+Allow: /
+Disallow: /cart/
+
+# Authored for the fictional sample site: shows a blocked AI search bot and blocked training bots.
+User-agent: PerplexityBot
+Disallow: /
+
+User-agent: GPTBot
+Disallow: /
+
+User-agent: CCBot
+Disallow: /
+
+Sitemap: http://brightcrumb.example/sitemap.xml

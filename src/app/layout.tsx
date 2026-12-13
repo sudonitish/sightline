@@ -1,54 +1,49 @@
-import type { Metadata } from "next";
-import { Roboto, Roboto_Mono } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
-import Ripple from "@/components/Ripple";
-import MaterialRegister from "@/components/MaterialRegister";
 
-// Material 3 type — Roboto (Google's system face)
-const sans = Roboto({
-  subsets: ["latin"],
-  weight: ["400", "500", "700", "900"],
-  variable: "--font-sans",
-  display: "swap",
-});
+const sans = Geist({ subsets: ["latin"], variable: "--font-geist", display: "swap" });
+const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono", display: "swap" });
 
-const mono = Roboto_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-mono",
-  display: "swap",
-});
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+const DESCRIPTION =
+  "See your page through Google's eyes. Sightline inspects any URL live: Lighthouse, real-user Core Web Vitals, crawl & index signals, share previews, structured data and security headers, with exact fixes.";
 
 export const metadata: Metadata = {
-  title: "Atlas — SEO & performance diagnostics",
-  description:
-    "One URL, one report. Lighthouse, CrUX field data, W3C HTML conformance, JSON-LD inspection and live share-previews — with plain-English fixes linked to the spec.",
+  metadataBase: new URL(SITE_URL),
+  title: { default: "Sightline: see your page through Google's eyes", template: "%s · Sightline" },
+  description: DESCRIPTION,
+  applicationName: "Sightline",
+  keywords: ["SEO audit", "Core Web Vitals", "Lighthouse", "technical SEO", "structured data", "Open Graph preview", "security headers"],
+  openGraph: {
+    type: "website",
+    siteName: "Sightline",
+    title: "Sightline: see your page through Google's eyes",
+    description: DESCRIPTION,
+    url: "/",
+  },
+  twitter: { card: "summary_large_image", title: "Sightline", description: DESCRIPTION },
+  alternates: { canonical: "/" },
+};
+
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: dark)", color: "#0f131a" },
+    { media: "(prefers-color-scheme: light)", color: "#fafbfd" },
+  ],
 };
 
 // Set the theme before paint to avoid a flash of the wrong palette.
-const themeScript = `(function(){try{var t=localStorage.getItem("atlas-theme");document.documentElement.setAttribute("data-theme",t||"dark");}catch(e){document.documentElement.setAttribute("data-theme","dark");}})();`;
+// Reads the legacy "atlas-theme" key once so existing users keep their choice.
+const themeScript = `(function(){try{var t=localStorage.getItem("sightline-theme")||localStorage.getItem("atlas-theme");document.documentElement.setAttribute("data-theme",t||"dark");}catch(e){document.documentElement.setAttribute("data-theme","dark");}})();`;
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" data-theme="dark" suppressHydrationWarning className={`${sans.variable} ${mono.variable}`}>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400,0,0&display=block"
-        />
       </head>
-      <body>
-        <MaterialRegister />
-        {children}
-        <Ripple />
-      </body>
+      <body>{children}</body>
     </html>
   );
 }

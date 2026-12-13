@@ -1,16 +1,16 @@
 "use client";
 
 /**
- * Atlas design system primitives.
+ * Sightline design system primitives.
  * All repeated layout patterns live here — import instead of repeating
  * inline Tailwind strings across Report.tsx.
  */
 
 import React, { type FC, type ReactNode, type ButtonHTMLAttributes } from "react";
+import { Icon, type IconName } from "@/lib/icons";
 
 /* ------------------------------------------------------------------ */
-/*  Button — replaces md-filled-button / md-outlined-button            */
-/*  Full CSS control, no shadow DOM, no absolute-positioned touch span */
+/*  Button                                                             */
 /* ------------------------------------------------------------------ */
 
 type ButtonVariant = "filled" | "outlined" | "tonal" | "ghost";
@@ -18,8 +18,8 @@ type ButtonVariant = "filled" | "outlined" | "tonal" | "ghost";
 interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> {
   children: ReactNode;
   variant?: ButtonVariant;
-  /** Material Symbol glyph name for the leading icon */
-  icon?: string;
+  /** Leading icon */
+  icon?: IconName;
   size?: "sm" | "md";
   className?: string;
 }
@@ -28,7 +28,7 @@ const VARIANT: Record<ButtonVariant, string> = {
   filled:   "bg-accent text-accent-ink hover:bg-[var(--accent-2)]",
   outlined: "border border-[var(--line-2)] text-accent bg-transparent hover:bg-[color-mix(in_oklab,var(--accent)_10%,transparent)]",
   tonal:    "bg-tonal text-on-tonal hover:opacity-90",
-  ghost:    "bg-transparent text-ink2 hover:bg-[color-mix(in_oklab,var(--ink)_8%,transparent)]",
+  ghost:    "bg-transparent text-accent hover:bg-[color-mix(in_oklab,var(--accent)_10%,transparent)]",
 };
 
 export function Button({ children, variant = "filled", icon, size = "md", className = "", disabled, onClick, type = "button", ...rest }: ButtonProps) {
@@ -38,14 +38,10 @@ export function Button({ children, variant = "filled", icon, size = "md", classN
       type={type}
       disabled={disabled}
       onClick={onClick}
-      className={`inline-flex items-center justify-center gap-2 rounded-full font-medium leading-none whitespace-nowrap transition-colors duration-150 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${pad} ${VARIANT[variant]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-[10px] font-medium leading-none whitespace-nowrap transition-colors duration-150 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${pad} ${VARIANT[variant]} ${className}`}
       {...rest}
     >
-      {icon && (
-        <span className="material-symbols-rounded" style={{ fontSize: 18, lineHeight: 1, display: "flex", alignItems: "center" }}>
-          {icon}
-        </span>
-      )}
+      {icon && (() => { const I = Icon[icon]; return <I style={{ fontSize: 16 }} />; })()}
       {children}
     </button>
   );
@@ -126,7 +122,7 @@ export function SectionHead({ icon: Ico, children, sub, mb = "mb-3.5", className
   return (
     <div className={mb}>
       <div className={`text-[15px] font-medium text-ink flex items-center gap-2 ${className}`}>
-        {Ico && <Ico />}
+        {Ico && <Ico style={{ color: "var(--accent)" }} />}
         {children}
         {trailing && <span className="ml-auto">{trailing}</span>}
       </div>

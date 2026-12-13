@@ -1,346 +1,261 @@
-"use client";
-
 import React from "react";
-import { motion } from "framer-motion";
-import { Icon } from "@/lib/icons";
-import { ScoreRing } from "@/components/charts";
+import Link from "next/link";
+import { Icon, Logo } from "@/lib/icons";
 import ThemeToggle from "@/components/ThemeToggle";
-import { Stagger, staggerItem } from "@/components/motion";
-import { Button } from "@/components/ui";
+import { ScanForm } from "@/components/landing/ScanForm";
+import { HeroDemo } from "@/components/landing/HeroDemo";
 
-const FEATURES = [
-  { icon: "Activity", span: 6, title: "Field data alongside lab scores", desc: "Real LCP, INP and CLS from the Chrome UX Report alongside Lighthouse lab metrics — each tagged Field or Lab so you never confuse a synthetic score with what visitors actually feel." },
-  { icon: "Globe", span: 6, title: "Every on-page signal surfaced", desc: "Title & meta pixel-width, full heading outline, host-aware link inventory, image-alt audit with the offending markup, canonical, hreflang and the complete meta table — nothing hidden behind a summary." },
-  { icon: "Shield", span: 4, title: "Security headers, graded", desc: "All eight response headers with the risk each one mitigates, plus mixed-content, insecure-form and cookie-flag checks." },
-  { icon: "Layers", span: 4, title: "Structured-data validator", desc: "Drill JSON-LD as a tree, see each block scored for rich-result eligibility with the exact missing properties." },
-  { icon: "Share", span: 4, title: "Real share previews", desc: "Pixel-accurate Google, Facebook, X and iMessage cards rendered from the page's own Open Graph and Twitter tags." },
-];
+/* Server-rendered landing. Only the scan form, the demo and the theme toggle hydrate. */
 
+const SOURCES = ["Lighthouse", "Chrome UX Report", "W3C Nu Validator", "schema.org", "Open Graph"];
 
-export default function Landing({
-  url,
-  setUrl,
-  mode,
-  setMode,
-  htmlContent,
-  setHtmlContent,
-  onAnalyze,
-  error,
-}: {
-  url: string;
-  setUrl: (v: string) => void;
-  mode: "url" | "html";
-  setMode: (v: "url" | "html") => void;
-  htmlContent: string;
-  setHtmlContent: (v: string) => void;
-  onAnalyze: (e?: React.FormEvent) => void;
-  error: string | null;
-}) {
+export default function Landing() {
   return (
     <>
-      {/* TOP NAV */}
-      <header
-        className="sticky top-0 z-50 border-b border-line"
-        style={{ background: "color-mix(in oklab, var(--bg) 92%, transparent)", backdropFilter: "blur(16px)", WebkitBackdropFilter: "blur(16px)" }}
-      >
-        <div className="max-w-[1280px] mx-auto px-7 py-3.5 flex items-center justify-between gap-8">
-          <a href="#" className="logo">
-            <span className="logo-mark"><Icon.Zap /></span> Atlas
-          </a>
-          <nav className="hidden sm:flex items-center gap-7">
-            <a href="#features" className="text-[14px] font-medium text-ink2 hover:text-accent transition-colors">Audits</a>
-            <a href="#preview" className="text-[14px] font-medium text-ink2 hover:text-accent transition-colors">Report</a>
+      <header className="site-header">
+        <div className="site-header-inner">
+          <Link href="/" aria-label="Sightline home"><Logo size={24} /></Link>
+          <nav className="hidden md:flex items-center gap-7" aria-label="Primary">
+            <a href="#questions" className="nav-link">What it checks</a>
+            <a href="#fixes" className="nav-link">Fixes</a>
+            <a href="#how" className="nav-link">How it works</a>
+            <Link href="/history" className="nav-link">History</Link>
           </nav>
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
+            <Link href="/report/sample" className="btn-outline sm max-sm:hidden">Sample report</Link>
             <ThemeToggle />
           </div>
         </div>
       </header>
 
       <main>
-        {/* HERO */}
-        <section className="py-[96px] pb-[72px] text-center max-sm:py-16 max-sm:pb-[56px]">
+        {/* ---------- Hero ---------- */}
+        <section className="hero">
           <div className="landing-container">
-            <motion.div
-              className="max-w-[820px] mx-auto"
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-            >
-              <h1 className="font-[family-name:var(--display)] text-[clamp(42px,7vw,80px)] font-extrabold tracking-[-0.035em] leading-[1.03] mb-5 text-ink">
+            <div className="hero-copy">
+              <p className="hero-eyebrow"><span className="live-dot static" /> Free · no sign-up · about 30 seconds</p>
+              <h1 className="hero-title">
                 See your page through
                 <br />
                 <span className="text-accent">Google&apos;s eyes.</span>
               </h1>
-              <p className="text-[17px] text-mute leading-[1.6] max-w-[560px] mx-auto mb-9 font-medium">
-                Lighthouse, CrUX field data, W3C HTML conformance and JSON-LD inspection — one URL, one report, prioritised fixes with citations to the spec.
+              <p className="hero-sub">
+                Paste a URL and watch Sightline inspect it live. You get a straight answer to five questions, every problem pinned on
+                the page, and the exact code to fix it.
               </p>
-
-              <div className="seg" style={{ margin: "0 auto 14px" }}>
-                <button className={mode === "url" ? "active" : ""} onClick={() => setMode("url")}>Scan a URL</button>
-                <button className={mode === "html" ? "active" : ""} onClick={() => setMode("html")}>Paste HTML</button>
-              </div>
-
-              {mode === "url" ? (
-                <form onSubmit={onAnalyze} style={{ maxWidth: 560, margin: "0 auto" }}>
-                  <div className="hero-search">
-                    <span className="material-symbols-rounded" style={{ color: "var(--mute)", flexShrink: 0 }}>language</span>
-                    <input
-                      id="atlas-url"
-                      type="url"
-                      placeholder="your-domain.com"
-                      value={url}
-                      onChange={(e) => setUrl(e.target.value)}
-                      autoComplete="url"
-                      aria-label="Website URL"
-                    />
-                    <button type="submit" className="hs-btn" disabled={!url.trim()}>
-                      Analyse
-                      <span className="material-symbols-rounded">arrow_forward</span>
-                    </button>
-                  </div>
-                </form>
-              ) : (
-                <form onSubmit={onAnalyze} className="flex flex-col gap-3 max-w-[560px] mx-auto">
-                  <textarea
-                    className="html-input"
-                    placeholder={"<!DOCTYPE html>\n<html>…paste a full page's source here…</html>"}
-                    value={htmlContent}
-                    onChange={(e) => setHtmlContent(e.target.value)}
-                    aria-label="HTML to analyse"
-                  />
-                  <Button type="submit" disabled={!htmlContent.trim()} icon="arrow_forward" className="self-center">Analyse HTML</Button>
-                </form>
-              )}
-
-              <div className="flex items-center justify-center gap-5 flex-wrap text-[13px] text-mute font-medium mt-5">
-                <span className="flex items-center gap-1.5">
-                  <span className="inline-block w-1.5 h-1.5 rounded-full bg-c-emerald" style={{ boxShadow: "0 0 0 3px rgba(16,185,129,0.18)" }} />
-                  No sign-up required
-                </span>
-                <span className="text-line2">·</span>
-                <span>Typical scan in ~30 s</span>
-                <span className="text-line2">·</span>
-                <span>Open source</span>
-              </div>
-
-              {error && (
-                <div className="mt-5 mx-auto max-w-[560px] text-poor font-semibold text-[13.5px]">
-                  {error}
-                </div>
-              )}
-            </motion.div>
+              <ScanForm />
+              <ul className="hero-proof" aria-label="At a glance">
+                <li><b>5</b> questions, one verdict</li>
+                <li><b>7</b> live checks in parallel</li>
+                <li><b>Code</b> for every fix</li>
+                <li><b>0</b> sign-ups</li>
+              </ul>
+            </div>
+            <div className="hero-demo-wrap">
+              <HeroDemo />
+            </div>
           </div>
+        </section>
 
-          {/* Preview frame */}
+        <section className="sources" aria-label="Data sources">
           <div className="landing-container">
-            <motion.div
-              className="relative max-w-[1040px] mx-auto mt-14 px-2"
-              id="preview"
-              initial={{ opacity: 0, y: 24 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.75, delay: 0.12, ease: [0.16, 1, 0.3, 1] }}
-            >
-              <div className="bg-card border border-line rounded-[18px] shadow-sh4 overflow-hidden">
-                <div className="flex items-center gap-2 px-4 py-3 border-b border-line font-mono text-[12px] text-mute">
-                  <span className="flex gap-1.5">
-                    <i style={{ background: "#ff5f57" }} className="w-[11px] h-[11px] rounded-full inline-block" />
-                    <i style={{ background: "#febc2e" }} className="w-[11px] h-[11px] rounded-full inline-block" />
-                    <i style={{ background: "#28c840" }} className="w-[11px] h-[11px] rounded-full inline-block" />
+            <span className="sources-label">Built on the sources Google itself uses</span>
+            <ul>
+              {SOURCES.map((s) => <li key={s}>{s}</li>)}
+            </ul>
+          </div>
+        </section>
+
+        {/* ---------- Five questions ---------- */}
+        <section className="l-section" id="questions">
+          <div className="landing-container">
+            <div className="l-head">
+              <p className="eyebrow">What it checks</p>
+              <h2>Five questions, answered straight.</h2>
+              <p>No wall of scores. Every check rolls up into a question you&apos;d actually ask, with a one-line answer and a score.</p>
+            </div>
+
+            <div className="l-bento reveal">
+              <article className="l-card span-7">
+                <div className="l-card-top"><span className="l-num">01</span><Icon.ScanEye /></div>
+                <h3>Can Google find it?</h3>
+                <p>Indexability, robots.txt, canonical, redirects, heading outline, JavaScript dependence and W3C validity.</p>
+                <ul className="mini-checks">
+                  <li className="ok"><Icon.CheckCircle /> Indexable, no noindex</li>
+                  <li className="ok"><Icon.CheckCircle /> Canonical points to itself</li>
+                  <li className="bad"><Icon.XCircle /> No H1 heading</li>
+                  <li className="warn"><Icon.AlertTriangle /> Main content needs JavaScript</li>
+                </ul>
+              </article>
+
+              <article className="l-card span-5">
+                <div className="l-card-top"><span className="l-num">02</span><Icon.Search /></div>
+                <h3>Will people click?</h3>
+                <p>Your result exactly as Google shows it, with pixel-width meters and share cards.</p>
+                <div className="mini-serp">
+                  <span className="mini-serp-url">brightcrumb.example › menu</span>
+                  <span className="mini-serp-title">Country sourdough, baked before sunrise | Brightcru…</span>
+                  <span className="mini-serp-desc">48-hour ferment, crackling crust. Order by 9pm for next-morning pickup.</span>
+                  <span className="mini-meter"><i style={{ width: "92%" }} /></span>
+                  <span className="mini-meter-label">Title 67 chars · 612px · truncated</span>
+                </div>
+              </article>
+
+              <article className="l-card span-12 featured">
+                <div className="l-card-top"><span className="l-num">03</span><span className="new-badge">New</span><Icon.Bot /></div>
+                <h3>Can AI read it?</h3>
+                <p>ChatGPT, Claude and Perplexity answer questions from pages like yours. Sightline checks which AI crawlers robots.txt lets in, whether your server turns them away, whether the text exists without JavaScript, and whether the page is easy to quote and attribute.</p>
+                <div className="mini-headers">
+                  {[
+                    ["OAI-SearchBot", true],
+                    ["ChatGPT-User", true],
+                    ["Claude-SearchBot", true],
+                    ["PerplexityBot", false],
+                    ["Content without JavaScript", true],
+                    ["Organization markup", false],
+                    ["llms.txt", false],
+                  ].map(([h, ok]) => (
+                    <span key={h as string} className={ok ? "ok" : "bad"}>{ok ? <Icon.Check /> : <Icon.X />}{h as string}</span>
+                  ))}
+                </div>
+              </article>
+
+              <article className="l-card span-5">
+                <div className="l-card-top"><span className="l-num">04</span><Icon.Zap /></div>
+                <h3>Is it fast?</h3>
+                <p>What real visitors feel (Chrome UX Report), next to Lighthouse lab numbers. Always labelled, never mixed up.</p>
+                <div className="mini-cwv">
+                  {[
+                    { m: "LCP", v: "2.1 s", g: 78, n: 15 },
+                    { m: "INP", v: "180 ms", g: 84, n: 11 },
+                    { m: "CLS", v: "0.04", g: 91, n: 6 },
+                  ].map((r) => (
+                    <div key={r.m} className="mini-cwv-row">
+                      <span>{r.m}</span>
+                      <span className="mini-dist"><i style={{ width: `${r.g}%`, background: "var(--c-emerald)" }} /><i style={{ width: `${r.n}%`, background: "var(--c-amber)" }} /><i style={{ flex: 1, background: "var(--c-rose)" }} /></span>
+                      <b>{r.v}</b>
+                    </div>
+                  ))}
+                </div>
+              </article>
+
+              <article className="l-card span-7">
+                <div className="l-card-top"><span className="l-num">05</span><Icon.Shield /></div>
+                <h3>Can everyone use it safely?</h3>
+                <p>Security headers with the risk each one covers, HTTPS, mixed content and cookies, plus accessibility audits and alt-text coverage.</p>
+                <div className="mini-headers">
+                  {[
+                    ["Strict-Transport-Security", true],
+                    ["Content-Security-Policy", false],
+                    ["X-Content-Type-Options", true],
+                    ["Referrer-Policy", true],
+                    ["Permissions-Policy", false],
+                    ["X-Frame-Options", true],
+                  ].map(([h, ok]) => (
+                    <span key={h as string} className={ok ? "ok" : "bad"}>{ok ? <Icon.Check /> : <Icon.X />}{h as string}</span>
+                  ))}
+                </div>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        {/* ---------- Fixes ---------- */}
+        <section className="l-section alt" id="fixes">
+          <div className="landing-container l-split">
+            <div className="l-head left">
+              <p className="eyebrow">Fixes, not findings</p>
+              <h2>Every problem comes with the line of code that fixes it.</h2>
+              <p>Fixes are ranked by impact and tied to their pin on the page. Copy the snippet, tick it off, then re-scan to confirm the score moved.</p>
+              <ul className="l-bullets">
+                <li><Icon.Check /> Ranked by impact across all five questions</li>
+                <li><Icon.Check /> Copy-ready HTML, header and JSON-LD snippets</li>
+                <li><Icon.Check /> A checklist that remembers what you have done</li>
+                <li><Icon.Check /> Re-scan diff: what you fixed, what is new</li>
+              </ul>
+            </div>
+            <div className="fix-demo reveal" aria-hidden>
+              <div className="fix active">
+                <div className="fix-row">
+                  <span className="fix-check"><Icon.Square /></span>
+                  <span className="fix-main">
+                    <span className="fix-title"><span className="fix-pin" style={{ background: "var(--c-amber)" }}>2</span>No share image (og:image)</span>
+                    <span className="fix-meta"><span className="fix-impact" style={{ color: "var(--c-amber)" }}><i style={{ background: "var(--c-amber)" }} />Medium</span></span>
                   </span>
-                  <span className="flex-1 text-center">atlas.app / report / techcorp.com</span>
-                  <span className="opacity-50">scanned just now</span>
                 </div>
-                <HeroReport />
-              </div>
-
-              <div
-                className="absolute bg-card border border-line rounded-[14px] p-3 px-4 shadow-sh3 text-[13px] flex items-center gap-3 z-[2] font-medium max-md:hidden"
-                style={{ top: "42%", left: "-3%" }}
-              >
-                <span className="w-9 h-9 rounded-[10px] inline-flex items-center justify-center flex-shrink-0 text-accent-ink" style={{ background: "var(--accent)" }}>
-                  <Icon.Activity />
-                </span>
-                <div>
-                  <b className="block font-bold text-[15px] text-ink">1.2 s</b>
-                  <span className="block text-[11.5px] text-mute font-medium">LCP · field data</span>
-                </div>
-              </div>
-              <div
-                className="absolute bg-card border border-line rounded-[14px] p-3 px-4 shadow-sh3 text-[13px] flex items-center gap-3 z-[2] font-medium max-md:hidden"
-                style={{ bottom: "12%", right: "-2%" }}
-              >
-                <span className="w-9 h-9 rounded-[10px] inline-flex items-center justify-center flex-shrink-0 text-accent-ink" style={{ background: "var(--accent)" }}>
-                  <Icon.Shield />
-                </span>
-                <div>
-                  <b className="block font-bold text-[15px] text-ink">0 errors</b>
-                  <span className="block text-[11.5px] text-mute font-medium">W3C HTML valid</span>
-                </div>
-              </div>
-            </motion.div>
-          </div>
-        </section>
-
-        {/* TRUSTED SOURCES */}
-        <section className="l-press">
-          <div className="l-press-label">Built on the tools engineers already trust</div>
-          <div className="landing-container">
-            <div className="l-press-row">
-              <span className="brand-name">Lighthouse</span>
-              <span className="brand-name alt">CrUX</span>
-              <span className="brand-name">PageSpeed</span>
-              <span className="brand-name alt">W3C</span>
-              <span className="brand-name">Schema.org</span>
-              <span className="brand-name alt">OpenGraph</span>
-            </div>
-          </div>
-        </section>
-
-        {/* FEATURES */}
-        <section className="py-[96px] border-t border-line max-sm:py-[64px]" id="features">
-          <div className="landing-container">
-            <div className="text-center max-w-[600px] mx-auto mb-16">
-              <p className="text-[11.5px] font-semibold tracking-[0.1em] uppercase text-accent mb-4">What&apos;s inside</p>
-              <h2 className="font-[family-name:var(--display)] text-[clamp(30px,4vw,48px)] font-bold tracking-[-0.028em] leading-[1.06] mb-4 text-ink">
-                Every signal. One unified report.
-              </h2>
-              <p className="text-[16px] text-mute leading-[1.6] font-medium">
-                Each audit is a dedicated, deep view — not a single number on a dashboard. Every finding links back to the spec.
-              </p>
-            </div>
-
-            {/* Row 1 — two wide cards */}
-            <Stagger className="flex flex-col gap-4">
-              <motion.div variants={staggerItem} className="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
-                {FEATURES.slice(0, 2).map((f, i) => {
-                  const I = Icon[f.icon as keyof typeof Icon];
-                  return (
-                    <div key={i} className="bg-card border border-line rounded-[18px] p-7 flex flex-col gap-3">
-                      <span className="l-feature-icon mb-1"><I /></span>
-                      <h3 className="font-[family-name:var(--display)] text-[19px] font-bold tracking-[-0.02em] leading-[1.2] text-ink">{f.title}</h3>
-                      <p className="text-[14px] leading-[1.7] font-medium" style={{ color: "var(--mute)" }}>{f.desc}</p>
-                    </div>
-                  );
-                })}
-              </motion.div>
-
-              <motion.div variants={staggerItem} className="grid grid-cols-3 gap-3 max-sm:grid-cols-1">
-                {FEATURES.slice(2).map((f, i) => {
-                  const I = Icon[f.icon as keyof typeof Icon];
-                  return (
-                    <div key={i} className="bg-card border border-line rounded-[18px] p-6 flex flex-col gap-3">
-                      <span className="l-feature-icon mb-1"><I /></span>
-                      <h3 className="font-[family-name:var(--display)] text-[16px] font-bold tracking-[-0.018em] leading-[1.2] text-ink">{f.title}</h3>
-                      <p className="text-[13px] leading-[1.65] font-medium" style={{ color: "var(--mute)" }}>{f.desc}</p>
-                    </div>
-                  );
-                })}
-              </motion.div>
-            </Stagger>
-          </div>
-        </section>
-
-        {/* FOOTER */}
-        <footer className="border-t border-line mt-0" style={{ background: "var(--bg-2)" }}>
-          <div className="landing-container">
-            <div className="py-12 flex items-start justify-between gap-12 flex-wrap">
-              <div className="flex flex-col gap-3 max-w-[280px]">
-                <a href="#" className="logo">
-                  <span className="logo-mark"><Icon.Zap /></span> Atlas
-                </a>
-                <p className="text-[13px] text-mute font-medium leading-[1.6]">
-                  Full-stack SEO, performance and security diagnostics — one URL, one report.
-                </p>
-              </div>
-              <div className="flex gap-12 flex-wrap">
-                <div>
-                  <div className="text-[11px] font-bold tracking-[0.1em] uppercase text-mute mb-4">Audits</div>
-                  <div className="flex flex-col gap-2.5">
-                    <a href="#features" className="text-[13.5px] font-medium text-ink2 hover:text-accent transition-colors">Performance</a>
-                    <a href="#features" className="text-[13.5px] font-medium text-ink2 hover:text-accent transition-colors">SEO &amp; On-page</a>
-                    <a href="#features" className="text-[13.5px] font-medium text-ink2 hover:text-accent transition-colors">Security Headers</a>
-                    <a href="#features" className="text-[13.5px] font-medium text-ink2 hover:text-accent transition-colors">Structured Data</a>
-                    <a href="#features" className="text-[13.5px] font-medium text-ink2 hover:text-accent transition-colors">Social Previews</a>
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[11px] font-bold tracking-[0.1em] uppercase text-mute mb-4">Product</div>
-                  <div className="flex flex-col gap-2.5">
-                    <a href="#preview" className="text-[13.5px] font-medium text-ink2 hover:text-accent transition-colors">Sample report</a>
-                    <a href="#" className="text-[13.5px] font-medium text-ink2 hover:text-accent transition-colors">Open source</a>
+                <div className="fix-body-inner">
+                  <p className="fix-why">Links shared on Slack, LinkedIn, WhatsApp or X show as a bare text card. A 1200×630 image gets far more clicks.</p>
+                  <div className="fix-code">
+                    <div className="fix-code-head"><span>Add to your HTML</span><span className="copy-btn"><Icon.Copy /> Copy</span></div>
+                    <pre><code>{`<meta property="og:image" content="https://brightcrumb.example/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">`}</code></pre>
                   </div>
                 </div>
               </div>
-            </div>
-            <div className="py-5 flex justify-between flex-wrap gap-3 text-[12px] text-mute font-medium border-t border-line">
-              <div>© 2026 Atlas</div>
-              <div>Powered by Lighthouse · CrUX · W3C · Schema.org</div>
+              <div className="fix done">
+                <div className="fix-row">
+                  <span className="fix-check"><Icon.SquareCheck /></span>
+                  <span className="fix-main"><span className="fix-title">Title gets cut off in search results</span><span className="fix-meta"><span className="fix-value">67 chars</span></span></span>
+                </div>
+              </div>
+              <div className="fix">
+                <div className="fix-row">
+                  <span className="fix-check"><Icon.Square /></span>
+                  <span className="fix-main"><span className="fix-title">No HSTS header</span><span className="fix-meta"><span className="fix-impact" style={{ color: "var(--c-amber)" }}><i style={{ background: "var(--c-amber)" }} />Medium</span></span></span>
+                </div>
+              </div>
             </div>
           </div>
-        </footer>
+        </section>
+
+        {/* ---------- How it works ---------- */}
+        <section className="l-section" id="how">
+          <div className="landing-container">
+            <div className="l-head">
+              <p className="eyebrow">How it works</p>
+              <h2>Thirty seconds, start to fix list.</h2>
+            </div>
+            <ol className="steps reveal">
+              <li>
+                <span className="step-n">1</span>
+                <h3>Paste a URL</h3>
+                <p>Or paste raw HTML for pages that aren&apos;t live yet. Nothing to install, no account.</p>
+              </li>
+              <li>
+                <span className="step-n">2</span>
+                <h3>Watch it get inspected</h3>
+                <p>Headless Chromium and Lighthouse run in parallel. Each section of the report fills in the moment its check finishes.</p>
+              </li>
+              <li>
+                <span className="step-n">3</span>
+                <h3>Fix, then re-scan</h3>
+                <p>Work down the ranked checklist and re-scan. History shows the score delta and which fixes landed.</p>
+              </li>
+            </ol>
+            <div className="cta-band reveal">
+              <div>
+                <h2>Ready when you are.</h2>
+                <p>Try it on your homepage, or open a finished report first.</p>
+              </div>
+              <div className="flex gap-2 flex-wrap">
+                <a href="#top" className="btn-primary">Scan a page <Icon.ArrowUp /></a>
+                <Link href="/report/sample" className="btn-outline">Open the sample report</Link>
+              </div>
+            </div>
+          </div>
+        </section>
       </main>
+
+      <footer className="site-footer">
+        <div className="landing-container site-footer-inner">
+          <div className="flex flex-col gap-2 max-w-[300px]">
+            <Logo size={20} />
+            <p>Technical SEO, speed and trust diagnostics for any URL, with the fix for every finding.</p>
+          </div>
+          <div className="text-[12.5px] text-mute">© 2026 Sightline · Data from {SOURCES.join(" · ")}</div>
+        </div>
+      </footer>
     </>
-  );
-}
-
-// Mini report mockup inside the hero browser frame
-function HeroReport() {
-  const cards = [
-    { label: "Performance", v: 92, c: "var(--c-emerald)" },
-    { label: "SEO", v: 100, c: "var(--c-emerald)" },
-    { label: "Accessibility", v: 88, c: "var(--c-amber)" },
-    { label: "Security", v: 96, c: "var(--c-emerald)" },
-  ];
-  const cwv = [
-    { m: "LCP", v: "1.2 s", g: 0.86, n: 0.1, p: 0.04 },
-    { m: "INP", v: "94 ms", g: 0.92, n: 0.06, p: 0.02 },
-    { m: "CLS", v: "0.01", g: 0.97, n: 0.02, p: 0.01 },
-  ];
-  return (
-    <div style={{ padding: 22, display: "flex", flexDirection: "column", gap: 16 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 14 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-          <ScoreRing value={94} size={64} stroke={6} />
-          <div>
-            <div style={{ fontFamily: "var(--display)", fontSize: 19, fontWeight: 700, letterSpacing: "-0.02em" }}>techcorp.com</div>
-            <div style={{ fontSize: 12, color: "var(--mute)", fontWeight: 500 }}>Grade A · strong across the board</div>
-          </div>
-        </div>
-        <span className="chip pos dot">Indexable</span>
-      </div>
-
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 10 }}>
-        {cards.map((s) => (
-          <div key={s.label} style={{ border: "1px solid var(--line)", borderRadius: 12, padding: "12px 14px", background: "var(--card)" }}>
-            <div style={{ fontSize: 11, color: "var(--mute)", fontWeight: 600, marginBottom: 6 }}>{s.label}</div>
-            <div style={{ fontFamily: "var(--display)", fontSize: 26, fontWeight: 800, letterSpacing: "-0.03em", color: s.c }}>{s.v}</div>
-            <div style={{ height: 4, borderRadius: 99, background: "var(--bg-2)", marginTop: 8, overflow: "hidden" }}>
-              <div style={{ width: `${s.v}%`, height: "100%", background: s.c, borderRadius: 99 }} />
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <div style={{ border: "1px solid var(--line)", borderRadius: 12, padding: 14, background: "var(--card)" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 12 }}>
-          <div style={{ fontSize: 12.5, fontWeight: 600 }}>Core Web Vitals</div>
-          <span className="chip" style={{ fontSize: 10, background: "var(--t-emerald)", color: "var(--c-emerald)", border: "none" }}>Field · passing</span>
-        </div>
-        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          {cwv.map((m) => (
-            <div key={m.m} style={{ display: "grid", gridTemplateColumns: "44px 1fr 56px", alignItems: "center", gap: 12 }}>
-              <span className="mono" style={{ fontSize: 11.5, color: "var(--mute)", fontWeight: 600 }}>{m.m}</span>
-              <div style={{ display: "flex", height: 8, borderRadius: 99, overflow: "hidden" }}>
-                <div style={{ width: `${m.g * 100}%`, background: "var(--c-emerald)" }} />
-                <div style={{ width: `${m.n * 100}%`, background: "var(--c-amber)" }} />
-                <div style={{ width: `${m.p * 100}%`, background: "var(--c-rose)" }} />
-              </div>
-              <span className="mono" style={{ fontSize: 12, fontWeight: 700, textAlign: "right" }}>{m.v}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
   );
 }

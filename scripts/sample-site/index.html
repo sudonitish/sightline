@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brightcrumb Bakery — Sourdough, Pastries &amp; Custom Cakes Baked Fresh Every Morning</title>
+<meta name="description" content="Small-batch sourdough, laminated pastries and celebration cakes from a neighbourhood bakery. Order online for pickup or local delivery.">
+<meta property="og:title" content="Brightcrumb Bakery">
+<meta property="og:description" content="Small-batch sourdough and pastries, baked every morning.">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23c2410c'/%3E%3Cpath d='M9 18c2-6 12-6 14 0' stroke='%23fff7ed' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"Bakery","name":"Brightcrumb Bakery","servesCuisine":"Bakery","priceRange":"$$","openingHours":"Tu-Su 07:00-15:00"}
+</script>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Georgia,"Times New Roman",serif;color:#3b2416;background:#fff8ef}
+  a{color:inherit}
+  .nav{display:flex;align-items:center;justify-content:space-between;padding:18px 6vw;border-bottom:1px solid #f0dcc4}
+  .brand{display:flex;align-items:center;gap:10px;font-size:22px;font-weight:700;text-decoration:none}
+  .brand i{width:30px;height:30px;border-radius:50%;background:#c2410c;display:inline-block;position:relative}
+  .brand i:after{content:"";position:absolute;left:7px;right:7px;top:13px;height:7px;border:3px solid #fff7ed;border-bottom:0;border-radius:12px 12px 0 0}
+  .links{display:flex;gap:26px;font-family:system-ui,sans-serif;font-size:15px}
+  .links a{text-decoration:none;color:#7c4a2a}
+  .cta{background:#c2410c;color:#fff;padding:10px 18px;border-radius:999px;text-decoration:none;font-family:system-ui,sans-serif;font-size:14px;font-weight:600}
+  .hero{display:grid;grid-template-columns:1.1fr 1fr;gap:5vw;align-items:center;padding:64px 6vw 56px}
+  .hero h1{font-size:clamp(38px,5vw,64px);line-height:1.02;margin:0 0 18px;letter-spacing:-.02em}
+  .hero p{font-family:system-ui,sans-serif;font-size:18px;line-height:1.6;color:#6b4a35;max-width:34em}
+  .btns{display:flex;gap:12px;margin-top:26px;font-family:system-ui,sans-serif}
+  .ghost{padding:10px 18px;border-radius:999px;border:1.5px solid #c9a27e;text-decoration:none;font-size:14px;font-weight:600;color:#7c4a2a}
+  .hero img{width:100%;border-radius:28px;display:block}
+  .strip{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;padding:8px 6vw 64px}
+  .card{background:#fff;border:1px solid #f0dcc4;border-radius:20px;padding:22px}
+  .card .art{height:120px;border-radius:14px;margin-bottom:16px}
+  .card h3{margin:0 0 6px;font-size:21px}
+  .card p{margin:0;font-family:system-ui,sans-serif;font-size:14.5px;color:#a08670;line-height:1.5}
+  .price{font-family:system-ui,sans-serif;font-weight:700;color:#c2410c;margin-top:10px;display:block}
+  .a1{background:radial-gradient(circle at 50% 65%,#d08a4c 0 38%,transparent 39%),linear-gradient(#f6e3c8,#f6e3c8)}
+  .a2{background:radial-gradient(ellipse at 30% 60%,#e8b066 0 22%,transparent 23%),radial-gradient(ellipse at 68% 55%,#dc9b4f 0 24%,transparent 25%),#fbe9d2}
+  .a3{background:linear-gradient(transparent 30%,#f4c7d2 30% 55%,#fff 55% 60%,#f4c7d2 60% 85%,transparent 85%) center/50% 100% no-repeat,#fdf0e4}
+  .visit{display:grid;grid-template-columns:1fr 1fr;gap:5vw;padding:56px 6vw;background:#3b2416;color:#fbead6}
+  .visit h2{margin:0 0 12px;font-size:34px}
+  .visit p{font-family:system-ui,sans-serif;line-height:1.7;color:#d9bfa6}
+  .map{border-radius:20px;min-height:200px;background:repeating-linear-gradient(45deg,#4b2f1d 0 14px,#55361f 14px 28px)}
+  footer{padding:26px 6vw;font-family:system-ui,sans-serif;font-size:13px;color:#a08670;display:flex;justify-content:space-between}
+  @media (max-width:760px){.hero,.visit{grid-template-columns:1fr}.strip{grid-template-columns:1fr}.links{display:none}}
+</style>
+</head>
+<body>
+  <header class="nav">
+    <a class="brand" href="/demo/"><i></i>Brightcrumb</a>
+    <nav class="links"><a href="#menu">Menu</a><a href="#cakes">Cakes</a><a href="#visit">Visit</a><a href="#">Journal</a></nav>
+    <a class="cta" href="#order">Order for pickup</a>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div>
+        <h1>Bread worth getting up early for.</h1>
+        <p>Naturally leavened sourdough, butter-laminated croissants and seasonal tarts — baked in small batches before sunrise, gone by mid-afternoon.</p>
+        <div class="btns"><a class="cta" href="#order">See today's bake</a><a class="ghost" href="#cakes">Custom cakes</a></div>
+      </div>
+      <img src="/demo/hero.svg">
+    </section>
+
+    <section class="strip" id="menu">
+      <article class="card"><div class="art a1"></div><h3>Country sourdough</h3><p>48-hour ferment, crackling crust, open crumb.</p><span class="price">$9</span></article>
+      <article class="card"><div class="art a2"></div><h3>Butter croissant</h3><p>Three days of lamination, 27 layers.</p><span class="price">$4.50</span></article>
+      <article class="card" id="cakes"><div class="art a3"></div><h3>Celebration cakes</h3><p>Order 72 hours ahead for birthdays and weddings.</p><span class="price">from $48</span></article>
+    </section>
+
+    <section class="visit" id="visit">
+      <div>
+        <h2>Visit the bakery</h2>
+        <p>Open Tuesday to Sunday, 7am until we sell out. Walk-ins welcome; online orders are ready in 20 minutes.</p>
+        <a class="ghost" style="color:#fbead6;border-color:#8a6448" href="#"><svg width="14" height="14" viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7z" fill="currentColor"/></svg></a>
+      </div>
+      <div class="map"></div>
+    </section>
+  </main>
+
+  <footer><span>© Brightcrumb Bakery · fictional demo site for Sightline</span><span>Made with flour and patience</span></footer>
+</body>
+</html>

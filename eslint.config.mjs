@@ -24,6 +24,7 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Static reference mockup — not part of the Next app.
     "SEO dash/**",
+    "src/.next/**",
   ]),
 ]);
 

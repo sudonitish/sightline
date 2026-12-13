@@ -17,7 +17,7 @@ export default function ThemeToggle() {
     setTheme(next);
     document.documentElement.setAttribute("data-theme", next);
     try {
-      localStorage.setItem("atlas-theme", next);
+      localStorage.setItem("sightline-theme", next);
     } catch {}
   };
 
