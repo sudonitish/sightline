@@ -1,22 +1,21 @@
 {
-  "name": "seo",
+  "name": "sightline",
   "version": "0.1.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "node --import ./tests/setup.mjs --test \"tests/*.test.ts\""
   },
   "dependencies": {
     "cheerio": "^1.2.0",
     "d3-force": "^3.0.0",
     "framer-motion": "^12.38.0",
     "lucide-react": "^1.88.0",
-    "next": "16.2.4",
-    "puppeteer": "^24.42.0",
-    "puppeteer-extra": "^3.3.6",
-    "puppeteer-extra-plugin-stealth": "^2.11.2",
+    "next": "16.5.1",
+    "puppeteer": "^26.1.0",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "recharts": "^3.8.1"
@@ -28,8 +27,21 @@
     "@types/react-dom": "^19",
     "babel-plugin-react-compiler": "1.0.0",
     "eslint": "^9",
-    "eslint-config-next": "16.2.4",
+    "eslint-config-next": "16.5.1",
     "tailwindcss": "^4",
     "typescript": "^5"
+  },
+  "license": "MIT",
+  "description": "Technical SEO, speed, AI-readiness and trust diagnostics for any URL, with the fix for every finding.",
+  "engines": {
+    "node": ">=22"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sudonitish/sightline.git"
+  },
+  "homepage": "https://github.com/sudonitish/sightline",
+  "bugs": {
+    "url": "https://github.com/sudonitish/sightline/issues"
   }
 }

@@ -1,6 +1,7 @@
 import "server-only";
 import { lookup } from "node:dns/promises";
 import net from "node:net";
+import { config } from "./config.ts";
 
 /**
  * SSRF guard. The scanner fetches user-supplied URLs from the server (headless
@@ -159,7 +160,7 @@ export async function safeFetch(
   url: string,
   init: RequestInit & { maxBytes?: number; maxRedirects?: number; timeoutMs?: number } = {}
 ): Promise<SafeFetchResult> {
-  const { maxBytes = 512 * 1024, maxRedirects = 5, timeoutMs = 8000, ...rest } = init;
+  const { maxBytes = 512 * 1024, maxRedirects = config.maxRedirects(), timeoutMs = 8000, ...rest } = init;
   let current = url;
   for (let hop = 0; hop <= maxRedirects; hop++) {
     const target = await assertPublicUrl(current);

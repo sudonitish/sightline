@@ -9,7 +9,7 @@ import { scoreColor } from "@/components/charts";
 import ThemeToggle from "@/components/ThemeToggle";
 import { CommandPalette, type Command } from "@/components/CommandPalette";
 import {
-  QUESTIONS, deriveFixes, deviceResult, hostOf, overallScore, questionScores, verdictFor, type TabId,
+  QUESTIONS, deriveFixes, deviceResult, hostOf, overallScore, questionScores, tidyError, verdictFor, type TabId,
 } from "@/lib/scoring";
 import { readDone, writeDone, type ScanMeta } from "@/lib/scanStore";
 import type { Device, ReportData, StageId } from "@/types/report";
@@ -63,10 +63,18 @@ export default function Report({ data, tab, onTab, live, scan, prev, onRescan }:
   const fixes = useMemo(() => deriveFixes(data, v), [data, v]);
 
   const [done, setDone] = useState<string[]>([]);
+  const isFreshScan = !!live;
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setDone(readDone(host));
-  }, [host]);
+    // A fresh scan is the source of truth: ticks from earlier scans are cleared so a
+    // fix that is still broken is not shown as done. Saved reports keep their ticks.
+    if (isFreshScan) {
+      writeDone(host, []);
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setDone([]);
+    } else {
+      setDone(readDone(host));
+    }
+  }, [host, isFreshScan]);
   const toggleDone = useCallback(
     (id: string) =>
       setDone((d) => {
@@ -119,7 +127,6 @@ export default function Report({ data, tab, onTab, live, scan, prev, onRescan }:
 
   const commands: Command[] = useMemo(() => {
     const list: Command[] = NAV.map((n) => ({ id: `tab-${n.id}`, label: n.label, group: "Go to", icon: n.icon, hint: QUESTIONS.find((x) => x.key === n.id)?.short, run: () => goTab(n.id) }));
-    list.push({ id: "checklist", label: "Full fix checklist", group: "Go to", icon: "List", run: () => goTab("overview", "checklist") });
     fixes.forEach((f) =>
       list.push({ id: `fix-${f.id}`, label: f.title, group: "Fixes", icon: f.impact === "high" ? "AlertTriangle" : "ChevronRight", hint: QUESTIONS.find((x) => x.key === f.section)?.short, run: () => goTab(f.section, `fix-${f.id}`) })
     );
@@ -206,7 +213,7 @@ export default function Report({ data, tab, onTab, live, scan, prev, onRescan }:
               <div className="notice"><Icon.Code /> Analysing pasted HTML. Speed, Core Web Vitals, security headers and redirects need a live URL.</div>
             )}
             {!psiPending && data.psiResults?.failed && data.meta?.type === "url" && (
-              <div className="notice warn"><Icon.AlertTriangle /> {data.psiResults.errorMsg || "Lighthouse did not return results."} On-page checks are still complete.</div>
+              <div className="notice warn"><Icon.AlertTriangle /> {tidyError(data.psiResults.errorMsg, "Lighthouse did not return results.")} On-page checks are still complete.</div>
             )}
 
             {printing && (

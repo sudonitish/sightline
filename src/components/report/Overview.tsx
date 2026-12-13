@@ -50,9 +50,10 @@ export function Overview() {
   };
 
   const open = fixes.filter((f) => !done.includes(f.id));
-  const top = open.slice(0, 5);
   const doneCount = fixes.length - open.length;
-  const listed = filter === "all" ? fixes : fixes.filter((f) => f.section === filter);
+  const listed = (filter === "all" ? fixes : fixes.filter((f) => f.section === filter))
+    .slice()
+    .sort((a, b) => Number(done.includes(a.id)) - Number(done.includes(b.id)));
   const scanning = !!live && (psiPending || live.status === "running");
   const meta = data.meta;
 
@@ -80,6 +81,17 @@ export function Overview() {
             </div>
           </div>
           <p className="verdict-sub">{verdict}</p>
+          {open[0] && (
+            <button
+              type="button"
+              className="verdict-next"
+              onClick={() => document.querySelector(".fix-scroll")?.scrollIntoView({ behavior: "smooth", block: "center" })}
+            >
+              <span className="eyebrow">Start here</span>
+              <span className="verdict-next-title">{open[0].title}</span>
+              <Icon.ArrowRight />
+            </button>
+          )}
           {psiPending && <p className="provisional"><span className="pending-line" /> Provisional. Lighthouse is still running, so speed and trust scores are not in yet.</p>}
           <div className="meta-strip">
             {meta?.statusCode > 0 && <span className={`meta-chip ${meta.statusCode < 400 ? "ok" : "bad"}`}><Icon.Activity /> {meta.statusCode}</span>}
@@ -114,7 +126,7 @@ export function Overview() {
                   {waiting ? (
                     <span className="q-tile-wait"><span className="pending-line" /> {qq.key === "ai" ? "Checking AI access" : "Waiting for Lighthouse"}</span>
                   ) : score == null ? (
-                    <span className="q-tile-score text-mute2">—</span>
+                    <span className="q-tile-wait">Not measured</span>
                   ) : (
                     <span className="q-tile-score" style={{ color: scoreColor(score) }}>
                       <CountUp value={score} />
@@ -165,14 +177,27 @@ export function Overview() {
         <Panel className="h-full flex flex-col" pad={false}>
           <div className="panel-head">
             <div className="font-semibold text-[14px] text-ink">Fix these first</div>
-            {fixes.length > 0 && <span className="text-[12px] text-mute font-mono">{doneCount}/{fixes.length} done</span>}
+            {fixes.length > 0 && <span className="text-[12px] text-mute font-mono">{open.length} open · {doneCount}/{fixes.length} done</span>}
           </div>
           {fixes.length > 0 && (
             <div className="progress"><motion.i animate={{ width: `${(doneCount / fixes.length) * 100}%` }} transition={{ duration: 0.4, ease: EASE }} /></div>
           )}
-          <div className="p-3 flex flex-col gap-1.5 flex-1">
-            {top.length ? (
-              top.map((f) => {
+          {fixes.length > 1 && (
+            <div className="fix-filter" role="tablist" aria-label="Filter fixes by question">
+              <button role="tab" aria-selected={filter === "all"} className={filter === "all" ? "on" : ""} onClick={() => setFilter("all")}>All {fixes.length}</button>
+              {QUESTIONS.map((qq) => {
+                const c = fixes.filter((f) => f.section === qq.key).length;
+                return c ? (
+                  <button key={qq.key} role="tab" aria-selected={filter === qq.key} className={filter === qq.key ? "on" : ""} onClick={() => setFilter(qq.key)}>
+                    {qq.short} {c}
+                  </button>
+                ) : null;
+              })}
+            </div>
+          )}
+          <div className="fix-scroll p-3 flex flex-col gap-1.5 flex-1" tabIndex={0} role="region" aria-label="Fixes, scrollable">
+            {listed.length ? (
+              listed.map((f) => {
                 const pin = pinOf(f.id);
                 return (
                   <FixCard
@@ -181,22 +206,17 @@ export function Overview() {
                     pin={pin != null ? pin + 1 : undefined}
                     active={pin != null && activePin === pin}
                     onHover={(on) => pin != null && setActivePin(on ? pin : null)}
-                    done={false}
+                    done={done.includes(f.id)}
                     onToggleDone={() => toggleDone(f.id)}
-                    showSection
+                    showSection={filter === "all"}
                     onGoSection={() => goTab(f.section)}
                   />
                 );
               })
             ) : (
               <div className="flex items-center gap-2.5 text-c-emerald font-medium text-[14px] p-2">
-                <Icon.CheckCircle /> {fixes.length ? "All fixes marked done. Re-scan to confirm." : psiPending ? "No on-page problems so far. Lighthouse findings are still coming in." : "No issues found."}
+                <Icon.CheckCircle /> {psiPending ? "No on-page problems so far. Lighthouse findings are still coming in." : "No issues found."}
               </div>
-            )}
-            {open.length > top.length && (
-              <a href="#checklist" className="fix-more mt-auto">
-                {open.length - top.length} more in the checklist <Icon.ArrowRight />
-              </a>
             )}
           </div>
         </Panel>
@@ -214,36 +234,6 @@ export function Overview() {
               {FIELD_METRICS.slice(0, 3).map((f) => <FieldMetric key={f.key} metric={v.crux![f.key]} title={f.title} mkey={f.m} />)}
             </div>
           </Panel>
-        </Tile>
-      )}
-
-      {/* ---------- Full checklist ---------- */}
-      {fixes.length > 0 && (
-        <Tile i={8} className="col-span-12">
-          <section id="checklist" className="scroll-mt-24">
-            <div className="flex items-end justify-between gap-4 flex-wrap mb-3">
-              <div>
-                <div className="eyebrow mb-1.5">Checklist</div>
-                <h2 className="text-[20px] font-semibold tracking-[-0.02em] text-ink">Every fix, ranked by impact</h2>
-              </div>
-              <div className="seg" role="tablist" aria-label="Filter fixes">
-                <button role="tab" aria-selected={filter === "all"} className={filter === "all" ? "active" : ""} onClick={() => setFilter("all")}>All {fixes.length}</button>
-                {QUESTIONS.map((qq) => {
-                  const c = fixes.filter((f) => f.section === qq.key).length;
-                  return c ? (
-                    <button key={qq.key} role="tab" aria-selected={filter === qq.key} className={filter === qq.key ? "active" : ""} onClick={() => setFilter(qq.key)}>
-                      {qq.short} {c}
-                    </button>
-                  ) : null;
-                })}
-              </div>
-            </div>
-            <div className="fix-list">
-              {listed.map((f) => (
-                <FixCard key={f.id} fix={f} done={done.includes(f.id)} onToggleDone={() => toggleDone(f.id)} showSection={filter === "all"} onGoSection={() => goTab(f.section)} />
-              ))}
-            </div>
-          </section>
         </Tile>
       )}
     </div>

@@ -2,6 +2,8 @@ import * as cheerio from 'cheerio';
 import puppeteer from 'puppeteer';
 import type { ScanEvent, StageId } from '@/types/report';
 import { assertPublicUrl, safeFetch, BlockedUrlError } from '@/lib/ssrf';
+import { rateLimit, clientKey } from '@/lib/rateLimit';
+import { config, envInt } from '@/lib/config';
 import {
   analyzeAiPage,
   assessLlms,
@@ -207,7 +209,9 @@ async function acquire(type: 'url' | 'html', targetUrl: string, htmlContent: str
       try {
         browser = await puppeteer.launch({
           headless: true,
-          args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-blink-features=AutomationControlled'],
+          // Set PUPPETEER_EXECUTABLE_PATH to use a system Chromium (the Docker image does).
+          executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || undefined,
+          args: ['--no-sandbox', '--disable-setuid-sandbox'],
         });
         const page = await browser.newPage();
         // SSRF guard: every request the page makes (navigation, redirect hops, fetch/XHR,
@@ -233,10 +237,15 @@ async function acquire(type: 'url' | 'html', targetUrl: string, htmlContent: str
         const t0 = Date.now();
         let response: any = null;
         try {
-          response = await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 30000 });
+          response = await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: config.pageTimeoutMs() });
         } catch (navErr: any) {
+          const msg = String(navErr?.message || '');
+          // A real network failure means no page loaded at all. Scoring Chrome's own
+          // error page would produce a convincing but fake report, so fail clearly.
+          const netErr = msg.match(/net::(ERR_[A-Z_]+)/);
+          if (netErr) throw new UnreachableError(describeNetError(netErr[1]));
           // Slow/never-idle page — proceed with whatever loaded rather than hard-failing.
-          console.warn('Navigation slow, continuing best-effort:', navErr?.message);
+          console.warn('Navigation slow, continuing best-effort:', msg);
         }
         if (blockedNavigation) throw new BlockedUrlError(`Blocked: ${blockedNavigation}`);
         // Best-effort settle for JS-rendered content — never fatal.
@@ -292,7 +301,7 @@ async function acquire(type: 'url' | 'html', targetUrl: string, htmlContent: str
         } catch {}
         html = await page.content();
       } catch (e: any) {
-        if (e instanceof BlockedUrlError) throw e;
+        if (e instanceof BlockedUrlError || e instanceof UnreachableError) throw e;
         console.error('Puppeteer Error:', e);
         throw new Error(`Headless browser failed: ${e.message}`);
       } finally {
@@ -635,7 +644,7 @@ async function loadRobots(type: 'url' | 'html', baseUrl: string | null, baseHost
   }
   const headers = { 'User-Agent': BASELINE_UA, Accept: 'text/plain,*/*;q=0.5' };
   try {
-    const r = await safeFetch(`${origin}/robots.txt`, { headers, maxBytes: 512 * 1024, timeoutMs: 6000 });
+    const r = await safeFetch(`${origin}/robots.txt`, { headers, maxBytes: config.maxRobotsBytes(), timeoutMs: config.fetchTimeoutMs() });
     const looksHtml = /^\s*<(!doctype|html)/i.test(r.text);
     if (r.status >= 200 && r.status < 300 && !looksHtml) {
       const parsed = parseRobotsTxt(r.text);
@@ -659,7 +668,7 @@ async function loadRobots(type: 'url' | 'html', baseUrl: string | null, baseHost
     } catch {}
   }
   try {
-    const sm = await safeFetch(smUrl, { headers, maxBytes: 400 * 1024, timeoutMs: 6000 });
+    const sm = await safeFetch(smUrl, { headers, maxBytes: config.maxSitemapBytes(), timeoutMs: config.fetchTimeoutMs() });
     const ok2xx = sm.status >= 200 && sm.status < 300;
     const isGz = /\.gz(\?|$)/i.test(smUrl);
     out.payload.sitemapCheck = {
@@ -683,7 +692,7 @@ async function loadRobots(type: 'url' | 'html', baseUrl: string | null, baseHost
 async function fetchLlms(origin: string): Promise<LlmsResult> {
   const url = `${origin}/llms.txt`;
   try {
-    const r = await safeFetch(url, { headers: { 'User-Agent': BASELINE_UA }, maxBytes: 200 * 1024, timeoutMs: 6000 });
+    const r = await safeFetch(url, { headers: { 'User-Agent': BASELINE_UA }, maxBytes: config.maxTextFileBytes(), timeoutMs: config.fetchTimeoutMs() });
     return assessLlms(url, r.status, r.text, r.headers.get('content-type'));
   } catch {
     return assessLlms(url, null, null, null);
@@ -694,7 +703,7 @@ async function fetchLlms(origin: string): Promise<LlmsResult> {
 async function probeBots(pageUrl: string): Promise<ProbeSummary> {
   const statusFor = async (ua: string) => {
     try {
-      const r = await safeFetch(pageUrl, { headers: { 'User-Agent': ua, Accept: 'text/html,*/*;q=0.5' }, maxBytes: 0, timeoutMs: 8000 });
+      const r = await safeFetch(pageUrl, { headers: { 'User-Agent': ua, Accept: 'text/html,*/*;q=0.5' }, maxBytes: 0, timeoutMs: config.fetchTimeoutMs() });
       return { status: r.status as number | null };
     } catch (e: any) {
       return { status: null as number | null, note: e?.message as string | undefined };
@@ -735,12 +744,13 @@ async function validateW3C(type: 'url' | 'html', rawSource: string, html: string
         const postRes = await fetch('https://validator.w3.org/nu/?out=json', {
           method: 'POST',
           headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+            // W3C asks automated clients to identify themselves.
+            'User-Agent': 'Sightline/1.0 (HTML validation client)',
             'Content-Type': 'text/html; charset=utf-8',
             Accept: 'application/json',
           },
           body: w3cSource,
-          signal: AbortSignal.timeout(12000),
+          signal: AbortSignal.timeout(config.validatorTimeoutMs()),
         }).catch(() => null);
         if (postRes && postRes.ok) {
           w3cData = await postRes.json().catch(() => null);
@@ -870,7 +880,7 @@ async function runPsi(targetUrl: string, send: Send) {
       const t0 = Date.now();
       send({ t: 'stage', id: ids[strategy], status: 'running' });
       try {
-        const res = await fetch(`${urlBase}&strategy=${strategy}`, { signal: AbortSignal.timeout(100000) });
+        const res = await fetch(`${urlBase}&strategy=${strategy}`, { signal: AbortSignal.timeout(config.psiTimeoutMs()) });
         const json = await res.json();
         if (json.error) throw new Error(json.error.message);
         const parsed = parseMetrics(json);
@@ -896,12 +906,29 @@ async function runPsi(targetUrl: string, send: Send) {
 /*  Handler — NDJSON stream of stage + patch events                    */
 /* ================================================================== */
 
-const MAX_HTML_CHARS = 2_000_000;
+class UnreachableError extends Error {}
+function describeNetError(code: string): string {
+  switch (code) {
+    case 'ERR_NAME_NOT_RESOLVED': return "We couldn't find that address. Check the spelling of the domain.";
+    case 'ERR_CONNECTION_REFUSED': return 'The site refused the connection. Is the server running?';
+    case 'ERR_CONNECTION_TIMED_OUT': case 'ERR_TIMED_OUT': return 'The site took too long to answer.';
+    case 'ERR_CERT_AUTHORITY_INVALID': case 'ERR_CERT_COMMON_NAME_INVALID': case 'ERR_CERT_DATE_INVALID': return "The site's HTTPS certificate is invalid, so browsers would warn visitors.";
+    default: return "The page couldn't be loaded (" + code.replace('ERR_', '').toLowerCase().replace(/_/g, ' ') + ').';
+  }
+}
+const MAX_HTML_CHARS = envInt('MAX_HTML_CHARS', 2_000_000, 10_000, 20_000_000);
 // Each scan launches headless Chrome, so cap how many run at once.
-const MAX_CONCURRENT_SCANS = Number(process.env.SCAN_MAX_CONCURRENT) || 3;
+const MAX_CONCURRENT_SCANS = envInt('SCAN_MAX_CONCURRENT', 3, 1, 50);
 let activeScans = 0;
+// Per-visitor cap: scans per window.
+const RATE_LIMIT = envInt('SCAN_RATE_LIMIT', 10, 1, 10_000);
+const RATE_WINDOW_MS = envInt('SCAN_RATE_WINDOW_MINUTES', 10, 1, 1440) * 60 * 1000;
 
 export async function POST(req: Request) {
+  const rl = rateLimit(clientKey(req), RATE_LIMIT, RATE_WINDOW_MS);
+  if (!rl.ok) {
+    return Response.json({ error: 'Too many scans from your address. Try again shortly.' }, { status: 429, headers: { 'Retry-After': String(rl.retryAfter) } });
+  }
   let body: any;
   try {
     body = await req.json();
@@ -912,7 +939,7 @@ export async function POST(req: Request) {
   if (type === 'html' && !body.htmlContent) return Response.json({ error: 'HTML content is required' }, { status: 400 });
   if (type === 'url' && !body.url) return Response.json({ error: 'URL is required' }, { status: 400 });
   if (type === 'html' && (typeof body.htmlContent !== 'string' || body.htmlContent.length > MAX_HTML_CHARS)) {
-    return Response.json({ error: 'Pasted HTML must be text under 2 MB.' }, { status: 413 });
+    return Response.json({ error: `Pasted HTML must be text under ${(MAX_HTML_CHARS / 1_000_000).toFixed(MAX_HTML_CHARS % 1_000_000 ? 1 : 0)} MB.` }, { status: 413 });
   }
   const targetUrl = type === 'url' ? normalizeUrl(String(body.url).slice(0, 2048)) : 'Pasted HTML';
   if (type === 'url') {

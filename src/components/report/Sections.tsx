@@ -4,7 +4,7 @@ import React from "react";
 import { Icon, Brand } from "@/lib/icons";
 import { ScoreRing, Bars, ratingOf, ratingColor } from "@/components/charts";
 import { MetricCard, SectionHead, EmptyState } from "@/components/ui";
-import { fmtBytes, QUESTIONS, type QuestionKey } from "@/lib/scoring";
+import { fmtBytes, QUESTIONS, tidyError, type QuestionKey } from "@/lib/scoring";
 import { useReport } from "@/components/report/context";
 import { FixList } from "@/components/report/FixCard";
 import { SeverityList, PhoneMockup, Pending, QuestionHead } from "@/components/report/shared";
@@ -336,7 +336,7 @@ export function FastSection() {
   const answer = !v
     ? psiPending
       ? "Measuring now. Lighthouse is loading the page on a throttled phone and a desktop."
-      : data.psiResults?.errorMsg || "Speed needs a live URL."
+      : tidyError(data.psiResults?.errorMsg, "Speed needs a live URL.")
     : v.cruxOverall === "FAST"
       ? "Yes. Real visitors get a fast experience."
       : v.cruxOverall === "AVERAGE"
@@ -421,7 +421,7 @@ export function FastSection() {
       ) : psiPending ? (
         <LighthousePending what="Core Web Vitals, lab metrics and the loading filmstrip" />
       ) : (
-        <EmptyState icon={Icon.Zap} title="Performance data unavailable" sub={data.psiResults?.errorMsg || "Lighthouse requires a live URL."} />
+        <EmptyState icon={Icon.Zap} title="Performance data unavailable" sub={tidyError(data.psiResults?.errorMsg, "Lighthouse requires a live URL.")} />
       )}
 
       <div>

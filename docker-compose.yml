@@ -1,0 +1,21 @@
+# Run Sightline with one command:  docker compose up --build
+# Then open http://localhost:3000
+services:
+  sightline:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      # Optional. Without a key, Google may rate-limit the Speed section.
+      GOOGLE_PAGESPEED_API_KEY: ${GOOGLE_PAGESPEED_API_KEY:-}
+      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
+      SCAN_MAX_CONCURRENT: ${SCAN_MAX_CONCURRENT:-3}
+      SCAN_RATE_LIMIT: ${SCAN_RATE_LIMIT:-10}
+      SCAN_RATE_WINDOW_MINUTES: ${SCAN_RATE_WINDOW_MINUTES:-10}
+      MAX_HTML_CHARS: ${MAX_HTML_CHARS:-2000000}
+      SCAN_PAGE_TIMEOUT_SECONDS: ${SCAN_PAGE_TIMEOUT_SECONDS:-30}
+      SCAN_FETCH_TIMEOUT_SECONDS: ${SCAN_FETCH_TIMEOUT_SECONDS:-6}
+      SCAN_VALIDATOR_TIMEOUT_SECONDS: ${SCAN_VALIDATOR_TIMEOUT_SECONDS:-12}
+      PSI_TIMEOUT_SECONDS: ${PSI_TIMEOUT_SECONDS:-100}
+      SCAN_MAX_REDIRECTS: ${SCAN_MAX_REDIRECTS:-5}
+    restart: unless-stopped

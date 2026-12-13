@@ -4,22 +4,34 @@ import { Icon, Logo } from "@/lib/icons";
 import ThemeToggle from "@/components/ThemeToggle";
 import { ScanForm } from "@/components/landing/ScanForm";
 import { HeroDemo } from "@/components/landing/HeroDemo";
+import { UnderTheHood } from "@/components/landing/UnderTheHood";
+import { PointerGlow } from "@/components/landing/PointerGlow";
+import { QuestionExplorer } from "@/components/landing/QuestionExplorer";
+import { FixPlayground } from "@/components/landing/FixPlayground";
 
 /* Server-rendered landing. Only the scan form, the demo and the theme toggle hydrate. */
 
-const SOURCES = ["Lighthouse", "Chrome UX Report", "W3C Nu Validator", "schema.org", "Open Graph"];
+const FAQ: { q: string; a: string }[] = [
+  { q: "Do you store my pages or scan results?", a: "No. Sightline keeps no database of scans. Your history lives in your own browser (IndexedDB) and you can delete it any time from the History page." },
+  { q: "Why can't I scan localhost or an internal site?", a: "The scanner runs on a server, so it refuses private and internal addresses to stop it being used to probe networks. Paste the page's HTML instead, or scan the deployed URL." },
+  { q: "Why does my speed score differ from PageSpeed Insights?", a: "It shouldn't by much: lab numbers come from the same Lighthouse. Sightline also shows real-visitor field data from the Chrome UX Report, and labels each as lab or field so they are never mixed up." },
+  { q: "What does the AI readiness check actually test?", a: "Whether your robots.txt lets AI search and assistant crawlers in, whether your server turns them away, whether the text exists without JavaScript, and whether the page is easy to quote and attribute. It checks access and structure. It cannot promise to be cited." },
+  { q: "How long does a scan take, and is it free?", a: "About thirty seconds, and yes, it is free with no account. Lighthouse is the slow part, so the report fills in as each check finishes instead of making you wait." },
+];
 
 export default function Landing() {
   return (
     <>
+      <PointerGlow />
       <header className="site-header">
         <div className="site-header-inner">
           <Link href="/" aria-label="Sightline home"><Logo size={24} /></Link>
           <nav className="hidden md:flex items-center gap-7" aria-label="Primary">
             <a href="#questions" className="nav-link">What it checks</a>
             <a href="#fixes" className="nav-link">Fixes</a>
+            <a href="#powered" className="nav-link">Under the hood</a>
             <a href="#how" className="nav-link">How it works</a>
-            <Link href="/history" className="nav-link">History</Link>
+            <a href="#faq" className="nav-link">FAQ</a>
           </nav>
           <div className="flex items-center gap-2">
             <Link href="/report/sample" className="btn-outline sm max-sm:hidden">Sample report</Link>
@@ -31,6 +43,7 @@ export default function Landing() {
       <main>
         {/* ---------- Hero ---------- */}
         <section className="hero">
+          <div className="hero-grid-hot" aria-hidden />
           <div className="landing-container">
             <div className="hero-copy">
               <p className="hero-eyebrow"><span className="live-dot static" /> Free · no sign-up · about 30 seconds</p>
@@ -48,21 +61,11 @@ export default function Landing() {
                 <li><b>5</b> questions, one verdict</li>
                 <li><b>7</b> live checks in parallel</li>
                 <li><b>Code</b> for every fix</li>
-                <li><b>0</b> sign-ups</li>
               </ul>
             </div>
             <div className="hero-demo-wrap">
               <HeroDemo />
             </div>
-          </div>
-        </section>
-
-        <section className="sources" aria-label="Data sources">
-          <div className="landing-container">
-            <span className="sources-label">Built on the sources Google itself uses</span>
-            <ul>
-              {SOURCES.map((s) => <li key={s}>{s}</li>)}
-            </ul>
           </div>
         </section>
 
@@ -75,88 +78,7 @@ export default function Landing() {
               <p>No wall of scores. Every check rolls up into a question you&apos;d actually ask, with a one-line answer and a score.</p>
             </div>
 
-            <div className="l-bento reveal">
-              <article className="l-card span-7">
-                <div className="l-card-top"><span className="l-num">01</span><Icon.ScanEye /></div>
-                <h3>Can Google find it?</h3>
-                <p>Indexability, robots.txt, canonical, redirects, heading outline, JavaScript dependence and W3C validity.</p>
-                <ul className="mini-checks">
-                  <li className="ok"><Icon.CheckCircle /> Indexable, no noindex</li>
-                  <li className="ok"><Icon.CheckCircle /> Canonical points to itself</li>
-                  <li className="bad"><Icon.XCircle /> No H1 heading</li>
-                  <li className="warn"><Icon.AlertTriangle /> Main content needs JavaScript</li>
-                </ul>
-              </article>
-
-              <article className="l-card span-5">
-                <div className="l-card-top"><span className="l-num">02</span><Icon.Search /></div>
-                <h3>Will people click?</h3>
-                <p>Your result exactly as Google shows it, with pixel-width meters and share cards.</p>
-                <div className="mini-serp">
-                  <span className="mini-serp-url">brightcrumb.example › menu</span>
-                  <span className="mini-serp-title">Country sourdough, baked before sunrise | Brightcru…</span>
-                  <span className="mini-serp-desc">48-hour ferment, crackling crust. Order by 9pm for next-morning pickup.</span>
-                  <span className="mini-meter"><i style={{ width: "92%" }} /></span>
-                  <span className="mini-meter-label">Title 67 chars · 612px · truncated</span>
-                </div>
-              </article>
-
-              <article className="l-card span-12 featured">
-                <div className="l-card-top"><span className="l-num">03</span><span className="new-badge">New</span><Icon.Bot /></div>
-                <h3>Can AI read it?</h3>
-                <p>ChatGPT, Claude and Perplexity answer questions from pages like yours. Sightline checks which AI crawlers robots.txt lets in, whether your server turns them away, whether the text exists without JavaScript, and whether the page is easy to quote and attribute.</p>
-                <div className="mini-headers">
-                  {[
-                    ["OAI-SearchBot", true],
-                    ["ChatGPT-User", true],
-                    ["Claude-SearchBot", true],
-                    ["PerplexityBot", false],
-                    ["Content without JavaScript", true],
-                    ["Organization markup", false],
-                    ["llms.txt", false],
-                  ].map(([h, ok]) => (
-                    <span key={h as string} className={ok ? "ok" : "bad"}>{ok ? <Icon.Check /> : <Icon.X />}{h as string}</span>
-                  ))}
-                </div>
-              </article>
-
-              <article className="l-card span-5">
-                <div className="l-card-top"><span className="l-num">04</span><Icon.Zap /></div>
-                <h3>Is it fast?</h3>
-                <p>What real visitors feel (Chrome UX Report), next to Lighthouse lab numbers. Always labelled, never mixed up.</p>
-                <div className="mini-cwv">
-                  {[
-                    { m: "LCP", v: "2.1 s", g: 78, n: 15 },
-                    { m: "INP", v: "180 ms", g: 84, n: 11 },
-                    { m: "CLS", v: "0.04", g: 91, n: 6 },
-                  ].map((r) => (
-                    <div key={r.m} className="mini-cwv-row">
-                      <span>{r.m}</span>
-                      <span className="mini-dist"><i style={{ width: `${r.g}%`, background: "var(--c-emerald)" }} /><i style={{ width: `${r.n}%`, background: "var(--c-amber)" }} /><i style={{ flex: 1, background: "var(--c-rose)" }} /></span>
-                      <b>{r.v}</b>
-                    </div>
-                  ))}
-                </div>
-              </article>
-
-              <article className="l-card span-7">
-                <div className="l-card-top"><span className="l-num">05</span><Icon.Shield /></div>
-                <h3>Can everyone use it safely?</h3>
-                <p>Security headers with the risk each one covers, HTTPS, mixed content and cookies, plus accessibility audits and alt-text coverage.</p>
-                <div className="mini-headers">
-                  {[
-                    ["Strict-Transport-Security", true],
-                    ["Content-Security-Policy", false],
-                    ["X-Content-Type-Options", true],
-                    ["Referrer-Policy", true],
-                    ["Permissions-Policy", false],
-                    ["X-Frame-Options", true],
-                  ].map(([h, ok]) => (
-                    <span key={h as string} className={ok ? "ok" : "bad"}>{ok ? <Icon.Check /> : <Icon.X />}{h as string}</span>
-                  ))}
-                </div>
-              </article>
-            </div>
+            <div className="reveal"><QuestionExplorer /></div>
           </div>
         </section>
 
@@ -174,38 +96,19 @@ export default function Landing() {
                 <li><Icon.Check /> Re-scan diff: what you fixed, what is new</li>
               </ul>
             </div>
-            <div className="fix-demo reveal" aria-hidden>
-              <div className="fix active">
-                <div className="fix-row">
-                  <span className="fix-check"><Icon.Square /></span>
-                  <span className="fix-main">
-                    <span className="fix-title"><span className="fix-pin" style={{ background: "var(--c-amber)" }}>2</span>No share image (og:image)</span>
-                    <span className="fix-meta"><span className="fix-impact" style={{ color: "var(--c-amber)" }}><i style={{ background: "var(--c-amber)" }} />Medium</span></span>
-                  </span>
-                </div>
-                <div className="fix-body-inner">
-                  <p className="fix-why">Links shared on Slack, LinkedIn, WhatsApp or X show as a bare text card. A 1200×630 image gets far more clicks.</p>
-                  <div className="fix-code">
-                    <div className="fix-code-head"><span>Add to your HTML</span><span className="copy-btn"><Icon.Copy /> Copy</span></div>
-                    <pre><code>{`<meta property="og:image" content="https://brightcrumb.example/og.png">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">`}</code></pre>
-                  </div>
-                </div>
-              </div>
-              <div className="fix done">
-                <div className="fix-row">
-                  <span className="fix-check"><Icon.SquareCheck /></span>
-                  <span className="fix-main"><span className="fix-title">Title gets cut off in search results</span><span className="fix-meta"><span className="fix-value">67 chars</span></span></span>
-                </div>
-              </div>
-              <div className="fix">
-                <div className="fix-row">
-                  <span className="fix-check"><Icon.Square /></span>
-                  <span className="fix-main"><span className="fix-title">No HSTS header</span><span className="fix-meta"><span className="fix-impact" style={{ color: "var(--c-amber)" }}><i style={{ background: "var(--c-amber)" }} />Medium</span></span></span>
-                </div>
-              </div>
+            <div className="reveal"><FixPlayground /></div>
+          </div>
+        </section>
+
+        {/* ---------- Powered by ---------- */}
+        <section className="l-section alt" id="powered">
+          <div className="landing-container">
+            <div className="l-head">
+              <p className="eyebrow">Under the hood</p>
+              <h2>No black box. Just tools you can check.</h2>
+              <p>Sightline does not invent its own numbers. Every score traces back to an open, well-known source, and is labelled as lab or field data.</p>
             </div>
+            <div className="reveal"><UnderTheHood /></div>
           </div>
         </section>
 
@@ -221,27 +124,57 @@ export default function Landing() {
                 <span className="step-n">1</span>
                 <h3>Paste a URL</h3>
                 <p>Or paste raw HTML for pages that aren&apos;t live yet. Nothing to install, no account.</p>
+                <div className="step-vis sv-input" aria-hidden><span>https://yoursite.com</span><b>Inspect</b></div>
               </li>
               <li>
                 <span className="step-n">2</span>
                 <h3>Watch it get inspected</h3>
                 <p>Headless Chromium and Lighthouse run in parallel. Each section of the report fills in the moment its check finishes.</p>
+                <div className="step-vis sv-stages" aria-hidden>
+                  <span className="ok"><Icon.Check /> Load the page</span>
+                  <span className="ok"><Icon.Check /> Check robots.txt</span>
+                  <span className="ok"><Icon.Check /> AI readiness</span>
+                  <span className="run"><i className="spin" /> Lighthouse · mobile</span>
+                </div>
               </li>
               <li>
                 <span className="step-n">3</span>
                 <h3>Fix, then re-scan</h3>
                 <p>Work down the ranked checklist and re-scan. History shows the score delta and which fixes landed.</p>
+                <div className="step-vis sv-delta" aria-hidden>
+                  <span className="sv-before">61</span><Icon.ArrowRight /><span className="sv-after">73</span>
+                  <em>▲ 12</em><small>3 fixed · 1 new</small>
+                </div>
               </li>
             </ol>
+          </div>
+        </section>
+
+        {/* ---------- FAQ ---------- */}
+        <section className="l-section alt" id="faq">
+          <div className="landing-container">
+            <div className="l-head">
+              <p className="eyebrow">Questions</p>
+              <h2>Things people ask first.</h2>
+            </div>
+            <div className="faq reveal">
+              {FAQ.map((f) => (
+                <details key={f.q} className="faq-item">
+                  <summary><span>{f.q}</span><Icon.ChevronDown /></summary>
+                  <p>{f.a}</p>
+                </details>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* ---------- Closing call to action ---------- */}
+        <section className="l-section">
+          <div className="landing-container">
             <div className="cta-band reveal">
-              <div>
-                <h2>Ready when you are.</h2>
-                <p>Try it on your homepage, or open a finished report first.</p>
-              </div>
-              <div className="flex gap-2 flex-wrap">
-                <a href="#top" className="btn-primary">Scan a page <Icon.ArrowUp /></a>
-                <Link href="/report/sample" className="btn-outline">Open the sample report</Link>
-              </div>
+              <h2>Ready when you are.</h2>
+              <p>Paste a URL. About thirty seconds later you have a ranked fix list.</p>
+              <ScanForm variant="cta" />
             </div>
           </div>
         </section>
@@ -249,11 +182,36 @@ export default function Landing() {
 
       <footer className="site-footer">
         <div className="landing-container site-footer-inner">
-          <div className="flex flex-col gap-2 max-w-[300px]">
+          <div className="flex flex-col gap-3 max-w-[320px]">
             <Logo size={20} />
             <p>Technical SEO, speed and trust diagnostics for any URL, with the fix for every finding.</p>
           </div>
-          <div className="text-[12.5px] text-mute">© 2026 Sightline · Data from {SOURCES.join(" · ")}</div>
+          <nav className="footer-cols" aria-label="Footer">
+            <div>
+              <h3>Product</h3>
+              <Link href="/report/sample">Sample report</Link>
+              <Link href="/history">Scan history</Link>
+              <a href="#top">Scan a page</a>
+            </div>
+            <div>
+              <h3>Learn more</h3>
+              <a href="#questions">What it checks</a>
+              <a href="#powered">Under the hood</a>
+              <a href="#faq">FAQ</a>
+            </div>
+            <div>
+              <h3>Legal</h3>
+              <Link href="/privacy">Privacy</Link>
+              <Link href="/terms">Terms</Link>
+              <Link href="/credits">Credits &amp; licences</Link>
+              <a href="https://github.com/sudonitish/sightline" target="_blank" rel="noopener noreferrer">Source on GitHub</a>
+            </div>
+          </nav>
+        </div>
+        <div className="landing-container footer-base">
+          <span>© 2026 Sightline</span>
+          <span>No accounts. No scan database. History stays in your browser.</span>
+          <p className="footer-note">Sightline is an independent, open-source project. It is not affiliated with or endorsed by Google, the W3C or the Chromium project. Product names belong to their owners.</p>
         </div>
       </footer>
     </>

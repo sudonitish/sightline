@@ -362,3 +362,13 @@ export function snapshot(data: ReportData): ScoreSnapshot {
   const q = questionScores(data, v);
   return { overall: overallScore(q), q, fixIds: deriveFixes(data, v).map((f) => f.id) };
 }
+
+/** Shorten a raw engine error (Lighthouse etc.) to a readable first sentence. */
+export function tidyError(msg: string | undefined | null, fallback: string): string {
+  if (!msg) return fallback;
+  const first = msg
+    .replace(/^Lighthouse returned error:\s*/i, "")
+    .split(/(?<=[.!?])\s/)[0]
+    .replace(/\s*\(Details:.*$/, "");
+  return first.length > 160 ? first.slice(0, 157) + "…" : first;
+}
